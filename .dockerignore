@@ -1,0 +1,78 @@
+# ==============================================================================
+# True-To-Cost — .dockerignore
+# Keeps the build context small, secret-free, and reproducible.
+# IMPORTANT:
+#   - data/synthetic/ is intentionally INCLUDED so POST /api/sample works in
+#     Cloud Run demo environments.
+#   - backend/app/prompts/*.md are intentionally INCLUDED (do NOT blanket-ignore *.md).
+# ==============================================================================
+
+# Version control & CI
+.git
+.gitignore
+.gitattributes
+.github
+
+# Secrets & local environment files (NEVER bake into container images)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+credentials*.json
+
+# Node / Frontend caches & local build artifacts
+**/node_modules
+frontend/dist
+frontend/.vite
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.eslintcache
+*.tsbuildinfo
+
+# Python caches & virtual environments
+**/__pycache__
+**/*.py[cod]
+**/*$py.class
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.coverage
+htmlcov
+.venv
+venv
+env
+*.egg-info
+
+# Tests & QA artifacts
+tests
+**/tests
+frontend/coverage
+playwright-report
+test-results
+
+# Documentation & governance markdown (not needed at runtime)
+docs
+README.md
+GEMINI.md
+AGENTS.md
+CHANGELOG.md
+
+# Local uploads, scratch files & logs
+uploads
+data/uploads
+data/runtime
+tmp
+temp
+*.log
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode
+.idea
+*.swp
+*.swo

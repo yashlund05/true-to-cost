@@ -1,0 +1,362 @@
+{
+  "fixture_id": "case-a-synthetic-demo",
+  "synthetic_notice": "SYNTHETIC — FOR DEMO. Fictional lender, borrower, account, and transaction data.",
+  "apr_convention": {
+    "basis": "IRR on net disbursed amount",
+    "periodicity": "monthly",
+    "primary_annualisation": "((1 + monthly_irr) ** 12 - 1) * 100",
+    "primary_field": "apr_effective_pct",
+    "secondary_nominal_annualisation": "12 * monthly_irr * 100",
+    "secondary_field": "apr_nominal_pct",
+    "secondary_display_label": "nominal (comparison only — never substituted for effective APR)",
+    "tolerance": 1e-10,
+    "effective_annual_used": true
+  },
+  "rbi_reference_benchmark": {
+    "principal_inr": 20000,
+    "nominal_rate_pct": 15.0,
+    "tenure_months": 24,
+    "upfront_fees_lender_inr": 240,
+    "upfront_fees_third_party_inr": 160,
+    "net_disbursed_inr": 19600,
+    "published_rounded_epi_inr": 970,
+    "published_apr_pct": 17.07,
+    "exact_unrounded_pmt_inr": 969.732961,
+    "unrounded_monthly_irr": 0.014225461206,
+    "unrounded_apr_effective_pct": 18.471560,
+    "unrounded_apr_nominal_pct": 17.070553,
+    "rounded_epi_monthly_irr": 0.014249079113,
+    "rounded_epi_apr_effective_pct": 18.504670,
+    "rounded_epi_apr_nominal_pct": 17.098895,
+    "reconciliation_note": "RBI published 17.07% matches nominal 12*r_m on unrounded PMT (17.070553%). Under primary ADR-004 effective annualisation ((1+r_m)^12 - 1), exact PMT yields 18.471560% (18.47%) and rounded EPI Rs 970 yields 18.504670% (18.50%). Rounding EPI up by Rs 0.267039/mo adds +2.83 bps nominal / +3.31 bps effective."
+  },
+  "documents": [
+    {
+      "doc_id": "doc-kfs",
+      "type": "kfs",
+      "filename": "kfs.pdf",
+      "pages": 1,
+      "stamped_synthetic": true
+    },
+    {
+      "doc_id": "doc-kfs-scan",
+      "type": "kfs_scan",
+      "filename": "kfs_scanned_skewed.jpg",
+      "pages": 1,
+      "stamped_synthetic": true,
+      "purpose": "multimodal robustness test (rotated/degraded scan)"
+    },
+    {
+      "doc_id": "doc-statement",
+      "type": "statement",
+      "filename": "statement.pdf",
+      "pages": 1,
+      "stamped_synthetic": true
+    },
+    {
+      "doc_id": "doc-screenshot",
+      "type": "screenshot",
+      "filename": "app_screenshot.png",
+      "pages": 1,
+      "stamped_synthetic": true
+    }
+  ],
+  "extracted": {
+    "kfs": {
+      "lender_name": "Meridian FinServe Ltd.",
+      "lender_reg_no": "DEMO-N-13.99999",
+      "borrower_name": "Aarav Mehta",
+      "loan_account_no": "MFSL-PL-2026-004821",
+      "issue_date": "2026-11-05",
+      "principal_inr": 500000,
+      "tenure_months": 36,
+      "interest_rate_annual_pct": 13.99,
+      "interest_rate_type": "fixed",
+      "emi_inr": 17086,
+      "first_emi_date": "2026-12-05",
+      "disclosed_processing_fee_inr": 6000,
+      "disclosed_documentation_fee_inr": 0,
+      "disclosed_other_upfront_fees_inr": 0,
+      "net_disbursed_kfs_inr": 494000,
+      "total_repayment_inr": 615096,
+      "total_interest_inr": 115096,
+      "disclosed_apr_pct": 14.84,
+      "cooling_off_days": 3,
+      "penal_charge_note": "2.00% per month on overdue instalment amount only (no compounding).",
+      "prepayment_charge_note": "3.00% of outstanding principal after 6 EMIs (Nil during cooling-off period).",
+      "grievance_officer": {
+        "name": "Priya Nair",
+        "email": "grievance@meridian-demo.invalid",
+        "phone": "+91-00000-00101"
+      },
+      "nodal_officer": {
+        "name": "Rohan Kulkarni",
+        "email": "nodal@meridian-demo.invalid",
+        "phone": "+91-00000-00102"
+      },
+      "source_refs": [
+        {
+          "doc_id": "doc-kfs",
+          "filename": "kfs.pdf",
+          "page": 1,
+          "field": "principal_inr",
+          "quote": "Sanctioned Loan Amount (Principal) | ₹5,00,000.00"
+        },
+        {
+          "doc_id": "doc-kfs",
+          "filename": "kfs.pdf",
+          "page": 1,
+          "field": "emi_inr",
+          "quote": "EPI / Monthly EMI Amount | ₹17,086.00"
+        },
+        {
+          "doc_id": "doc-kfs",
+          "filename": "kfs.pdf",
+          "page": 1,
+          "field": "disclosed_processing_fee_inr",
+          "quote": "Disclosed Upfront Fees — Processing Fee (incl. GST) | ₹6,000.00 (one-time, deducted from disbursal)"
+        },
+        {
+          "doc_id": "doc-kfs",
+          "filename": "kfs.pdf",
+          "page": 1,
+          "field": "net_disbursed_kfs_inr",
+          "quote": "Net Disbursed Amount (Item 2 − Item 9 − Item 10) | ₹4,94,000.00"
+        },
+        {
+          "doc_id": "doc-kfs",
+          "filename": "kfs.pdf",
+          "page": 1,
+          "field": "disclosed_apr_pct",
+          "quote": "Annual Percentage Rate (APR) — Disclosed | 14.84% p.a. (IRR on net disbursed, monthly × 12)"
+        }
+      ]
+    },
+    "statement": {
+      "bank_name": "Horizon National Bank (Fictional)",
+      "account_holder": "Aarav Mehta",
+      "masked_account_id": "XXXX-XXXX-4821",
+      "period_start": "2026-11-01",
+      "period_end": "2026-11-15",
+      "opening_balance_inr": 24500.0,
+      "closing_balance_inr": 491780.0,
+      "disbursal_date": "2026-11-05",
+      "disbursal_amount_inr": 494000.0,
+      "disbursal_ref": "MFSL261105001",
+      "undisclosed_debits": [
+        {
+          "id": "chg-01",
+          "date": "2026-11-05",
+          "description": "NACH DR / MFSL DOC & FILE FEE / MFSL-PL-2026-004821",
+          "label": "Documentation & File Fee",
+          "ref_no": "DOC261105002",
+          "amount_inr": 4000.0,
+          "is_doc_fee_example": true,
+          "kfs_disclosed": false,
+          "consent_status": "NOT_FOUND",
+          "source_ref": {
+            "doc_id": "doc-statement",
+            "filename": "statement.pdf",
+            "page": 1,
+            "quote": "05 Nov 2026 | NACH DR / MFSL DOC & FILE FEE / MFSL-PL-2026-004821 | DOC261105002 | 4,000.00"
+          }
+        },
+        {
+          "id": "chg-02",
+          "date": "2026-11-05",
+          "description": "NACH DR / SHIELDGUARD CREDIT PROTECT INS / POLICY SG-88412",
+          "label": "Bundled Credit Shield Insurance",
+          "ref_no": "INS261105003",
+          "amount_inr": 11800.0,
+          "is_doc_fee_example": false,
+          "kfs_disclosed": false,
+          "consent_status": "NOT_FOUND",
+          "source_ref": {
+            "doc_id": "doc-statement",
+            "filename": "statement.pdf",
+            "page": 1,
+            "quote": "05 Nov 2026 | NACH DR / SHIELDGUARD CREDIT PROTECT INS / POLICY SG-88412 | INS261105003 | 11,800.00"
+          }
+        },
+        {
+          "id": "chg-03",
+          "date": "2026-11-05",
+          "description": "NACH DR / MERIDIAN TECH FACILITATION FEE / APP-PLATFORM",
+          "label": "Platform / Tech Facilitation Fee",
+          "ref_no": "PLT261105004",
+          "amount_inr": 6420.0,
+          "is_doc_fee_example": false,
+          "kfs_disclosed": false,
+          "consent_status": "NOT_FOUND",
+          "source_ref": {
+            "doc_id": "doc-statement",
+            "filename": "statement.pdf",
+            "page": 1,
+            "quote": "05 Nov 2026 | NACH DR / MERIDIAN TECH FACILITATION FEE / APP-PLATFORM | PLT261105004 | 6,420.00"
+          }
+        },
+        {
+          "id": "chg-04",
+          "date": "2026-11-06",
+          "description": "IMPS DR / VERIFAST LEGAL & FIELD CHECK / REF VF-4821",
+          "label": "Third-Party Verification & Legal Charge",
+          "ref_no": "VFL261106005",
+          "amount_inr": 2500.0,
+          "is_doc_fee_example": false,
+          "kfs_disclosed": false,
+          "consent_status": "UNKNOWN",
+          "source_ref": {
+            "doc_id": "doc-statement",
+            "filename": "statement.pdf",
+            "page": 1,
+            "quote": "06 Nov 2026 | IMPS DR / VERIFAST LEGAL & FIELD CHECK / REF VF-4821 | VFL261106005 | 2,500.00"
+          }
+        },
+        {
+          "id": "chg-05",
+          "date": "2026-11-06",
+          "description": "NACH DR / MANDATE & ADMIN SETUP CHARGE / MFSL-ECS",
+          "label": "Administrative & Mandate Setup Fee",
+          "ref_no": "ADM261106006",
+          "amount_inr": 2000.0,
+          "is_doc_fee_example": false,
+          "kfs_disclosed": false,
+          "consent_status": "DISPUTED",
+          "source_ref": {
+            "doc_id": "doc-statement",
+            "filename": "statement.pdf",
+            "page": 1,
+            "quote": "06 Nov 2026 | NACH DR / MANDATE & ADMIN SETUP CHARGE / MFSL-ECS | ADM261106006 | 2,000.00"
+          }
+        }
+      ],
+      "total_undisclosed_charges_inr": 26720.0,
+      "effective_net_proceeds_inr": 467280.0
+    },
+    "screenshot": {
+      "app_name": "Meridian Instant",
+      "captured_date": "2026-11-04",
+      "marketing_claims": [
+        {
+          "quote": "Zero hidden charges",
+          "context": "Hero offer banner directly beneath ₹5,00,000 loan amount",
+          "source_ref": {
+            "doc_id": "doc-screenshot",
+            "filename": "app_screenshot.png",
+            "page": 1
+          }
+        },
+        {
+          "quote": "₹0 — Zero hidden charges",
+          "context": "Offer Highlights table row 'Hidden Charges'",
+          "source_ref": {
+            "doc_id": "doc-screenshot",
+            "filename": "app_screenshot.png",
+            "page": 1
+          }
+        },
+        {
+          "quote": "No surprise deductions. Know your exact loan cost upfront.",
+          "context": "100% Transparent Pricing Promise banner",
+          "source_ref": {
+            "doc_id": "doc-screenshot",
+            "filename": "app_screenshot.png",
+            "page": 1
+          }
+        }
+      ]
+    }
+  },
+  "apr_computation": {
+    "disclosed_cash_flows": [494000, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086],
+    "actual_cash_flows": [467280, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086, -17086],
+    "disclosed_monthly_irr": 0.012366696351,
+    "disclosed_apr_effective_pct": 15.892197,
+    "disclosed_apr_effective_display_pct": 15.89,
+    "disclosed_apr_nominal_pct": 14.840036,
+    "disclosed_apr_nominal_display_pct": 14.84,
+    "calculated_monthly_irr": 0.015682878014,
+    "calculated_apr_effective_pct": 20.530672,
+    "calculated_apr_effective_display_pct": 20.53,
+    "calculated_apr_nominal_pct": 18.819454,
+    "calculated_apr_nominal_display_pct": 18.82,
+    "apr_effective_gap_pp": 4.638474,
+    "apr_effective_gap_display_pp": 4.64,
+    "apr_effective_gap_bps": 464,
+    "apr_nominal_gap_pp": 3.979418,
+    "apr_nominal_gap_display_pp": 3.98,
+    "apr_nominal_gap_bps": 398,
+    "disclosed_kfs_convention_note": "kfs.pdf explicitly labels 14.84% p.a. as 'monthly × 12' (nominal). Under primary ADR-004 effective annualisation, KFS-basis effective APR is 15.89% and actual post-debit effective APR is 20.53%.",
+    "disclosed_total_cost_of_credit_inr": 121096,
+    "actual_total_cost_of_credit_inr": 147816
+  },
+  "expected_findings": [
+    {
+      "rule_id": "R1",
+      "title": "APR Discrepancy (Disclosed vs Calculated)",
+      "severity": "HIGH",
+      "triggered": true,
+      "consent_status": "CONFIRMED",
+      "summary": "Calculated effective APR (20.53%; 18.82% nominal) exceeds KFS-basis effective APR (15.89%; 14.84% nominal stated on KFS) by +4.64 pp (+464 bps effective; +3.98 pp nominal) once Rs 26,720 in immediate loan-linked debits are included."
+    },
+    {
+      "rule_id": "R2",
+      "title": "Undisclosed Upfront / Near-Disbursal Charges",
+      "severity": "HIGH",
+      "triggered": true,
+      "consent_status": "NOT_FOUND",
+      "amount_inr": 26720,
+      "summary": "Five loan-linked debits totaling Rs 26,720 (including Documentation & File Fee Rs 4,000) appear on the statement within 24h of disbursal but are absent from the KFS."
+    },
+    {
+      "rule_id": "R3",
+      "title": "Undisclosed Documentation Fee Example",
+      "severity": "MEDIUM",
+      "triggered": true,
+      "consent_status": "NOT_FOUND",
+      "amount_inr": 4000,
+      "summary": "Rs 4,000 debited as 'MFSL DOC & FILE FEE' while KFS Item 10 states Rs 0.00 for third-party/documentation/insurance fees."
+    },
+    {
+      "rule_id": "R4",
+      "title": "Bundled Credit Shield Insurance Without Verified Consent",
+      "severity": "HIGH",
+      "triggered": true,
+      "consent_status": "NOT_FOUND",
+      "amount_inr": 11800,
+      "summary": "Rs 11,800 debited for ShieldGuard Credit Protect Insurance with no insurance fee disclosed in KFS and no explicit consent artifact found."
+    },
+    {
+      "rule_id": "R5",
+      "title": "Marketing Claim vs Actual Charges Mismatch",
+      "severity": "HIGH",
+      "triggered": true,
+      "consent_status": "CONFIRMED",
+      "summary": "App screenshot claims 'Zero hidden charges', contradicting Rs 26,720 in undisclosed charges observed on the bank statement."
+    },
+    {
+      "rule_id": "R6",
+      "title": "Third-Party / Mandate Setup Charges Requiring Verification",
+      "severity": "MEDIUM",
+      "triggered": true,
+      "consent_status": "DISPUTED",
+      "amount_inr": 4500,
+      "summary": "Legal/verification charge (Rs 2,500, UNKNOWN consent) and mandate/admin setup fee (Rs 2,000, DISPUTED consent) require lender breakdown and consent proof."
+    },
+    {
+      "rule_id": "R7",
+      "title": "KFS Cooling-off & Grievance Officer Disclosure Check",
+      "severity": "LOW",
+      "triggered": false,
+      "consent_status": "CONFIRMED",
+      "summary": "KFS includes a 3-day cooling-off period plus named Grievance Redressal Officer and Principal Nodal Officer contact details."
+    }
+  ],
+  "expected_approval_gate": {
+    "draft_without_approval_status": 403,
+    "draft_without_approval_reason": "At least one finding must be explicitly approved via POST /api/cases/{id}/approvals before generating grievance or ombudsman drafts.",
+    "draft_includes_only_approved_findings": true,
+    "rb_ios_2026_default_status": "PRELIMINARY_DRAFT",
+    "rb_ios_2026_note": "Marked as preliminary draft until borrower confirms having first approached the regulated entity (RE) and 30-day response / 90-day filing window checks are satisfied."
+  }
+}
