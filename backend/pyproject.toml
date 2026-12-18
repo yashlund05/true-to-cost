@@ -1,0 +1,32 @@
+[project]
+name = "true-to-cost-backend"
+version = "0.1.0"
+description = "True-To-Cost loan audit backend API (Gemini reads. Code calculates. You approve.)"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.135.0",
+    "uvicorn[standard]>=0.40.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "python-multipart>=0.0.20",
+    "httpx>=0.28.0",
+    "google-genai>=1.0.0",
+    "reportlab>=4.2.0",
+    "python-docx>=1.1.0",
+    "pillow>=11.0.0",
+    "pypdf>=5.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+gcp = [
+    "google-cloud-firestore>=2.19.0",
+    "google-cloud-storage>=2.18.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
