@@ -18,6 +18,7 @@ from backend.app.config import AppConfig
 from backend.app.draft import (
     LEGAL_REFS,
     PHASE6_MANDATORY_FOOTER,
+    VERIFY_LEGAL_REF_NOTE,
     build_letter_facts,
     clean_charge_label,
     draft_letters,
@@ -255,11 +256,17 @@ def test_borrower_details_substituted_post_guard_and_never_sent_to_gemini(caplog
     assert res.drafted_by == "gemini"
     # Real borrower PII MUST NEVER appear in prompt or logs or stored case
     sent_prompt = fake_models.calls[0]["contents"]
-    for val in (secret_name, "42 Demo Lane", "Pune 411001", secret_contact):
+    for val in (secret_name, "42 Demo Lane", "Pune 411001", "aarav.demo@example.invalid", "+91-99999-11111"):
         assert val not in sent_prompt
         assert val not in caplog.text
         assert val in res.bank_letter
         assert val in res.rbi_draft
+    # Contact is formatted with " or ", never " | "
+    assert " | " not in res.bank_letter
+    assert "aarav.demo@example.invalid or +91-99999-11111" in res.bank_letter
+    assert VERIFY_LEGAL_REF_NOTE in res.notes
+    assert "to be verified" not in res.bank_letter.lower()
+    assert "to be verified" not in res.rbi_draft.lower()
 
     # Only still-unfilled placeholders remain in placeholders list
     assert "[BORROWER_NAME]" not in res.placeholders
@@ -289,6 +296,101 @@ def test_borrower_details_substituted_post_guard_and_never_sent_to_gemini(caplog
         borrower_contact="real@example.invalid",
     )
     assert "From: [BORROWER_CONTACT]" in res_chain.bank_letter
+
+
+def test_contact_formatting_email_phone_both_and_neither() -> None:
+    store, audit, case = _seed_golden_case()
+    r1_all = [f for f in case.findings if f.rule_id == "R1"]
+    _approve_rule(store, audit, case.case_id, r1_all[:1])
+    loaded = store.get_case(case.case_id)
+    assert loaded is not None
+    cfg = AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING="")
+
+    # Email only
+    r_email = draft_letters(loaded, config=cfg, borrower_contact="aarav@example.invalid")
+    assert "Contact: aarav@example.invalid\n" in r_email.bank_letter
+    assert "Please send your written response to aarav@example.invalid." in r_email.bank_letter
+    assert " | " not in r_email.bank_letter.splitlines()[5]
+
+    # Phone only
+    r_phone = draft_letters(loaded, config=cfg, borrower_contact="+91-98765-00001")
+    assert "Contact: +91-98765-00001\n" in r_phone.bank_letter
+    assert "Please send your written response to +91-98765-00001." in r_phone.bank_letter
+
+    # Both (pipe and comma separators)
+    for raw in ("aarav@example.invalid | +91-98765-00001", "aarav@example.invalid, +91-98765-00001"):
+        r_both = draft_letters(loaded, config=cfg, borrower_contact=raw)
+        assert "Contact:\naarav@example.invalid\n+91-98765-00001\n" in r_both.bank_letter
+        assert (
+            "Please send your written response to aarav@example.invalid or +91-98765-00001."
+            in r_both.bank_letter
+        )
+        assert "aarav@example.invalid | +91-98765-00001" not in r_both.bank_letter
+
+    # Neither
+    r_none = draft_letters(loaded, config=cfg, borrower_contact=None)
+    assert "Contact: [BORROWER_CONTACT]\n" in r_none.bank_letter
+    assert "Please send your written response to [BORROWER_CONTACT]." in r_none.bank_letter
+    assert "[BORROWER_CONTACT]" in r_none.placeholders
+
+
+def test_legal_refs_clean_wording_and_caveat_only_in_notes() -> None:
+    store, audit, case = _seed_golden_case()
+    r1_all = [f for f in case.findings if f.rule_id == "R1"]
+    _approve_rule(store, audit, case.case_id, r1_all)
+    loaded = store.get_case(case.case_id)
+    assert loaded is not None
+
+    # Template path: clean wording in letter, caveat ONLY in notes
+    r_tmpl = draft_letters(loaded, config=AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING=""))
+    assert LEGAL_REFS["AS_OF"] == "2026-12-19"
+    assert LEGAL_REFS["KFS_INSTRUCTIONS"] in r_tmpl.bank_letter
+    assert LEGAL_REFS["KFS_INSTRUCTIONS"] in r_tmpl.rbi_draft
+    assert "to be verified" not in r_tmpl.bank_letter.lower()
+    assert "to be verified" not in r_tmpl.rbi_draft.lower()
+    assert VERIFY_LEGAL_REF_NOTE in r_tmpl.notes
+
+    # Gemini path: clean wording passes; forged "to be verified" caveat fails guard
+    cfg = AppConfig(GEMINI_API_KEY="fake-key", GEMINI_MODEL_DRAFTING="gemini-test-pro")
+    ok_client = SimpleNamespace(
+        models=FakeModels(
+            [
+                json.dumps(
+                    {
+                        "bank_letter": (
+                            f"Reference: {LEGAL_REFS['KFS_INSTRUCTIONS']} "
+                            "Total Rs. 26,720.00 (nominal APR 14.84% to 18.82%)."
+                        ),
+                        "rbi_draft": (
+                            f"Reference: {LEGAL_REFS['KFS_INSTRUCTIONS']} "
+                            "Total Rs. 26,720.00 (nominal APR 14.84% to 18.82%)."
+                        ),
+                    }
+                )
+            ]
+        )
+    )
+    r_gem = draft_letters(loaded, client=ok_client, config=cfg)
+    assert r_gem.drafted_by == "gemini"
+    assert VERIFY_LEGAL_REF_NOTE in r_gem.notes
+    assert "to be verified" not in r_gem.bank_letter.lower()
+
+    caveat_client = SimpleNamespace(
+        models=FakeModels(
+            [
+                json.dumps(
+                    {
+                        "bank_letter": "Paragraph numbers to be verified. Rs. 26,720.00.",
+                        "rbi_draft": "Paragraph numbers to be verified. Rs. 26,720.00.",
+                    }
+                )
+            ]
+        )
+    )
+    r_bad = draft_letters(loaded, client=caveat_client, config=cfg)
+    assert r_bad.drafted_by == "template"
+    assert "gemini_rejected:forbidden_citation" in r_bad.notes
+    assert "to be verified" not in r_bad.bank_letter.lower()
 
 
 def test_double_counting_prevented_and_nominal_apr_only() -> None:

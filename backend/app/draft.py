@@ -723,13 +723,10 @@ LEGAL_REFS: dict[str, Any] = {
     "AS_OF": "2026-12-19",
     "KFS_EFFECTIVE_DATE": "2024-10-01",
     "KFS_INSTRUCTIONS": (
-        "RBI KFS instructions (circular of 15 April 2024, since consolidated into RBI's "
-        "2025 Responsible Business Conduct Directions; paragraph numbers to be verified)"
-    ),
-    "KFS_STATEMENT": (
-        "fees or charges not mentioned in the KFS cannot be charged without the borrower's "
-        "explicit consent, and third-party charges recovered by the lender (e.g. insurance) "
-        "form part of the APR and must be disclosed separately"
+        "RBI's Key Facts Statement instructions: fees or charges not mentioned in the KFS "
+        "cannot be charged without the borrower's explicit consent, and third-party charges "
+        "recovered by the lender (for example insurance) form part of the APR and must be "
+        "disclosed separately."
     ),
     "KFS_GENERIC": "the charge is not shown in the Key Facts Statement",
     "RB_IOS_2026": (
@@ -742,6 +739,7 @@ LEGAL_REFS: dict[str, Any] = {
         "post to the CRPC",
     ),
 }
+VERIFY_LEGAL_REF_NOTE = "verify_legal_reference: confirm RBI KFS wording before sending"
 
 PHASE6_MANDATORY_FOOTER = "Prepared with True-To-Cost. Not legal advice. No refund is promised."
 DEBIT_LEVEL_RULES: frozenset[str] = frozenset({"R1", "R2"})
@@ -773,6 +771,7 @@ _FORBIDDEN_CITATION_PATTERNS: tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     re.compile(r"\bbank\s+(?:has\s+)?replied\s+(?:on|stating|that)\b", re.IGNORECASE),
+    re.compile(r"\bto\s+be\s+verified\b", re.IGNORECASE),
 )
 
 _PHASE6_SYSTEM_INSTRUCTION = (
@@ -1219,11 +1218,13 @@ def build_letter_facts(
         include_kfs_ref = _parse_iso_date(disb_iso) >= _parse_iso_date(LEGAL_REFS["KFS_EFFECTIVE_DATE"])
 
     kfs_ref_text = (
-        f"{LEGAL_REFS['KFS_INSTRUCTIONS']}: {LEGAL_REFS['KFS_STATEMENT']}."
+        LEGAL_REFS["KFS_INSTRUCTIONS"]
         if include_kfs_ref
         else LEGAL_REFS["KFS_GENERIC"]
     )
-    if not include_kfs_ref:
+    if include_kfs_ref:
+        notes.append(VERIFY_LEGAL_REF_NOTE)
+    else:
         notes.append(
             "KFS circular reference omitted because sanction/disbursal date is missing or before 2024-10-01."
         )
@@ -1444,24 +1445,51 @@ def _validate_phase6_letters(
     return list(dict.fromkeys(reasons))
 
 
+_CONTACT_SPLIT_RE = re.compile(r"[|;,\n]+")
+
+
+def _split_contact_items(contact: str) -> list[str]:
+    """Split a contact string into clean individual items (never preserving ' | ')."""
+    items = [_ANY_WS_RE.sub(" ", part).strip() for part in _CONTACT_SPLIT_RE.split(contact)]
+    return [item for item in items if item]
+
+
 def _apply_borrower_substitution(
     bank_letter: str,
     rbi_draft: str,
     borrower: BorrowerInput,
     base_placeholders: list[str],
 ) -> tuple[str, str, list[str]]:
-    """Substitute ONLY known borrower placeholders strictly AFTER Gemini & guards."""
-    replacements = {
-        "[BORROWER_NAME]": borrower.borrower_name,
-        "[BORROWER_ADDRESS]": borrower.borrower_address,
-        "[BORROWER_CONTACT]": borrower.borrower_contact,
-    }
-    active_map = {k: v for k, v in replacements.items() if v is not None}
-    if active_map:
+    """Substitute ONLY known borrower placeholders strictly AFTER Gemini & guards.
+
+    Contact formatting:
+    - Header line ``Contact: [BORROWER_CONTACT]`` renders one item per line.
+    - Inline/closing ``[BORROWER_CONTACT]`` joins items with ``" or "`` (never ``" | "``).
+    """
+    contact_header: str | None = None
+    contact_inline: str | None = None
+    if borrower.borrower_contact is not None:
+        items = _split_contact_items(borrower.borrower_contact)
+        if items:
+            contact_header = f"Contact:\n{chr(10).join(items)}" if len(items) > 1 else f"Contact: {items[0]}"
+            contact_inline = " or ".join(items)
+
+    # Order longer header match before bare token so single-pass substitution chooses cleanly.
+    ordered_map: dict[str, str] = {}
+    if contact_header is not None:
+        ordered_map["Contact: [BORROWER_CONTACT]"] = contact_header
+    if borrower.borrower_name is not None:
+        ordered_map["[BORROWER_NAME]"] = borrower.borrower_name
+    if borrower.borrower_address is not None:
+        ordered_map["[BORROWER_ADDRESS]"] = borrower.borrower_address
+    if contact_inline is not None:
+        ordered_map["[BORROWER_CONTACT]"] = contact_inline
+
+    if ordered_map:
         # Single-pass replacement prevents placeholder-chaining (e.g. name="[BORROWER_CONTACT]").
-        token_re = re.compile("|".join(re.escape(k) for k in active_map))
-        bank_letter = token_re.sub(lambda m: active_map[m.group(0)], bank_letter)
-        rbi_draft = token_re.sub(lambda m: active_map[m.group(0)], rbi_draft)
+        token_re = re.compile("|".join(re.escape(k) for k in ordered_map))
+        bank_letter = token_re.sub(lambda m: ordered_map[m.group(0)], bank_letter)
+        rbi_draft = token_re.sub(lambda m: ordered_map[m.group(0)], rbi_draft)
 
     # Recompute unfilled placeholders strictly from tokens still present in output.
     remaining_tokens = set(_PLACEHOLDER_RE.findall(f"{bank_letter}\n{rbi_draft}"))
