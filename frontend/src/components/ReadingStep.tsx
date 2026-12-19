@@ -377,7 +377,7 @@ export function ReadingStep({
           }
         />
 
-        <CardBody className="space-y-6">
+        <CardBody key={activeTab} className="tab-panel-enter space-y-6">
           {activeTab === 'kfs' && (
             <>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
