@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { MOTION_DURATION } from '../../lib/motion';
 
 interface DrawerProps {
   open: boolean;
@@ -22,8 +23,25 @@ export function Drawer({
   ariaLabel,
   children,
 }: DrawerProps) {
+  const [rendered, setRendered] = useState(open);
+  const [closing, setClosing] = useState(false);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+      return;
+    }
+    if (!rendered) return;
+    setClosing(true);
+    const timer = window.setTimeout(() => {
+      setRendered(false);
+      setClosing(false);
+    }, MOTION_DURATION.exit);
+    return () => window.clearTimeout(timer);
+  }, [open, rendered]);
 
   useEffect(() => {
     if (!open) return;
@@ -44,18 +62,22 @@ export function Drawer({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex justify-end bg-navy-950/45 backdrop-blur-[2px]"
+      className={`${
+        closing ? 'modal-backdrop-exit' : 'modal-backdrop-enter'
+      } no-print fixed inset-0 z-50 flex justify-end bg-navy-950/45 backdrop-blur-[2px]`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={ariaLabel}
     >
       <div
-        className={`flex h-full w-full flex-col border-l border-line bg-surface-canvas shadow-elevated ${maxWidthClass}`}
+        className={`${
+          closing ? 'drawer-panel-exit' : 'drawer-panel-enter'
+        } flex h-full w-full flex-col border-l border-line bg-surface-canvas shadow-elevated ${maxWidthClass}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-navy-800 bg-navy-950 px-5 py-4 text-white">
@@ -73,7 +95,7 @@ export function Drawer({
             type="button"
             onClick={onClose}
             aria-label={`Close ${ariaLabel}`}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-navy-700 bg-navy-900 text-slate-300 transition-colors hover:border-teal-400 hover:text-white"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-navy-700 bg-navy-900 text-slate-300 hover:border-teal-400 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
