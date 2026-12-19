@@ -1,6 +1,10 @@
 # Synthetic Test Data — True-To-Cost (Hero Case A)
 
-> **SYNTHETIC – FOR DEMO.** All entities (`Kuber QuickFin NBFC Pvt Ltd`, `Sahyadri Co-operative Bank`, `Ananya R. Deshpande`), account numbers (`409281736514`), and loan documents in this directory are 100% synthetic test fixtures.
+> [!IMPORTANT]
+> **Baseline Alignment Note (`main`, 2026-12-19):** The **active tested fixtures** on `main` (`golden.json`, `kfs.pdf`, `statement.pdf`, `app_screenshot.png`, `kfs_scanned_skewed.jpg`) use the **Meridian FinServe Ltd. / Aarav Mehta** Case A baseline (`₹5,00,000`, `36m`, `13.99%`, EMI `₹17,086`, disclosed fee `₹6,000`, `₹26,720` undisclosed debits) and **ADR-004 effective annualisation** (`15.89% → 20.53%` effective primary; `14.84% → 18.82%` nominal comparison).
+> The `Kuber QuickFin NBFC Pvt Ltd` helper files (`case_a_params.json`, `cached_extraction.json`, `rbi_example.json`, `_previews/`, `_tools/`) merged from commit `fb7320c` are retained for historical reference only — do **not** run `make_docs.py` without team alignment or it will overwrite the active `main` fixtures verified by `pytest`.
+
+> **SYNTHETIC – FOR DEMO.** All entities, account numbers, and loan documents in this directory are 100% synthetic test fixtures.
 
 ## Files
 
