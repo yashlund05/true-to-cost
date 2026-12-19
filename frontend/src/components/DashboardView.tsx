@@ -42,7 +42,17 @@ import {
   DataTableHeaderCell,
   DataTableRow,
   EmptyState,
+  Floating3DElement,
+  GlassPanel3D,
+  Magnetic,
+  ParallaxHeroBg,
+  ScrollReveal,
+  SpotlightCard,
+  StaggerContainer,
+  StaggerItem,
   StatCard,
+  Tilt3DCard,
+  TiltCard,
 } from './ui';
 
 interface DashboardViewProps {
@@ -69,6 +79,20 @@ function eligibilityVariant(status: EligibilityStatus): BadgeVariant {
   }
 }
 
+function eligibilityLabel(status: EligibilityStatus): string {
+  switch (status) {
+    case 'ELIGIBLE':
+      return 'Eligible to File';
+    case 'NOT_YET_ELIGIBLE':
+      return 'Not Yet Eligible';
+    case 'INELIGIBLE':
+      return 'Ineligible';
+    case 'NEEDS_MORE_INFORMATION':
+    default:
+      return 'Needs More Info';
+  }
+}
+
 export function DashboardView({
   activeCase,
   health,
@@ -81,15 +105,12 @@ export function DashboardView({
   if (!activeCase) {
     return (
       <div className="space-y-6">
-        {/* Vantage-Style Architectural Hero Banner */}
-        <section className="relative overflow-hidden rounded-3xl border border-navy-800 bg-navy-950 text-white shadow-elevated">
-          <img
-            src="/images/hero-banner.jpg"
-            alt=""
-            aria-hidden="true"
-            className="absolute inset-0 h-full w-full object-cover object-center opacity-85"
-          />
+        {/* Vantage-Style Architectural Hero Banner with Subtle Scroll Parallax & Floating 3D Accents */}
+        <section className="group relative overflow-hidden rounded-3xl border border-navy-800 bg-navy-950 text-white shadow-elevated">
+          <ParallaxHeroBg src="/images/hero-banner.jpg" className="opacity-85" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#0B1B36]/95 via-[#0B1B36]/75 to-[#0B1B36]/30" />
+          <Floating3DElement className="absolute right-8 top-6 hidden h-20 w-20 rounded-2xl border border-teal-300/20 bg-teal-400/5 backdrop-blur-sm lg:block" />
+          <Floating3DElement delayed className="absolute bottom-6 right-1/3 hidden h-10 w-10 rounded-xl border border-white/15 bg-white/5 backdrop-blur-sm lg:block" />
 
           <div className="relative grid grid-cols-1 gap-6 p-6 sm:p-9 lg:grid-cols-12 lg:items-center">
             <div className="space-y-4 lg:col-span-7">
@@ -115,16 +136,18 @@ export function DashboardView({
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Button
-                  variant="primary"
-                  size="lg"
-                  pill
-                  onClick={onStartNewCaseFlow}
-                  rightIcon={<ArrowRight className="h-4 w-4" />}
-                  className="gold-pill-gradient border-teal-200 text-navy-950 hover:opacity-95 shadow-gold"
-                >
-                  Start New Loan Audit
-                </Button>
+                <Magnetic strength={4}>
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    pill
+                    onClick={onStartNewCaseFlow}
+                    rightIcon={<ArrowRight className="h-4 w-4" />}
+                    className="gold-pill-gradient border-teal-200 text-navy-950 hover:opacity-95 shadow-gold"
+                  >
+                    Start New Loan Audit
+                  </Button>
+                </Magnetic>
                 <button
                   type="button"
                   disabled={busy}
@@ -137,9 +160,9 @@ export function DashboardView({
               </div>
             </div>
 
-            {/* Translucent Glass Snapshot Card (Vantage Bank right-side hero badge) */}
+            {/* Translucent Glass Snapshot Card (3D Glass Panel) */}
             <div className="lg:col-span-5 lg:justify-self-end">
-              <div className="w-full max-w-sm rounded-2xl border border-white/20 bg-navy-950/65 p-5 backdrop-blur-md">
+              <GlassPanel3D className="w-full max-w-sm p-5">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-teal-300">
                   Core Architecture
                 </p>
@@ -166,49 +189,62 @@ export function DashboardView({
                     );
                   })}
                 </ol>
-              </div>
+              </GlassPanel3D>
             </div>
           </div>
         </section>
 
-        {/* Vantage-Style 4 White KPI Cards (Alternating Navy & Champagne Gold Circles) */}
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            label="Active Loan Cases"
-            value="0"
-            icon={<FileText className="h-5 w-5" />}
-            footnote="Start a case or load demo"
-          />
-          <StatCard
-            variant="gold"
-            label="Calculated Effective APR"
-            value="—"
-            icon={<Percent className="h-5 w-5" />}
-            footnote="Formula: (1 + r_m)^12 - 1"
-          />
-          <StatCard
-            label="Undisclosed Charges"
-            value="—"
-            icon={<IndianRupee className="h-5 w-5" />}
-            footnote="Verified from bank statement"
-          />
-          <StatCard
-            variant="gold"
-            label="Runtime Environment"
-            value={
-              health
-                ? health.storage_mode === 'firestore_gcs'
-                  ? 'Cloud'
-                  : 'Local'
-                : '…'
-            }
-            icon={<ShieldCheck className="h-5 w-5" />}
-            delta={health?.gemini_configured ? 'Live Gemini' : 'Demo Mode'}
-            deltaTone={health?.gemini_configured ? 'positive' : 'warning'}
-          />
-        </section>
+        {/* Vantage-Style 4 White KPI Cards (3D Tilt + Staggered Entrance) */}
+        <StaggerContainer className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Tilt3DCard>
+            <StatCard
+              className="h-full"
+              label="Active Loan Cases"
+              value="0"
+              icon={<FileText className="h-5 w-5" />}
+              footnote="Start a case or load demo"
+            />
+          </Tilt3DCard>
+          <Tilt3DCard>
+            <StatCard
+              className="h-full"
+              variant="gold"
+              label="Calculated Effective APR"
+              value="—"
+              icon={<Percent className="h-5 w-5" />}
+              footnote="Formula: (1 + r_m)^12 - 1"
+            />
+          </Tilt3DCard>
+          <Tilt3DCard>
+            <StatCard
+              className="h-full"
+              label="Undisclosed Charges"
+              value="—"
+              icon={<IndianRupee className="h-5 w-5" />}
+              footnote="Verified from bank statement"
+            />
+          </Tilt3DCard>
+          <Tilt3DCard>
+            <StatCard
+              className="h-full"
+              variant="gold"
+              label="Runtime Environment"
+              value={
+                health
+                  ? health.storage_mode === 'firestore_gcs'
+                    ? 'Cloud'
+                    : 'Local'
+                  : '…'
+              }
+              icon={<ShieldCheck className="h-5 w-5" />}
+              delta={health?.gemini_configured ? 'Live Gemini' : 'Demo Mode'}
+              deltaTone={health?.gemini_configured ? 'positive' : 'warning'}
+            />
+          </Tilt3DCard>
+        </StaggerContainer>
 
         {/* Middle Row: Empty Workspace + Luxury Vault Promo Card */}
+        <ScrollReveal>
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <Card className="lg:col-span-8">
             <CardHeader
@@ -243,13 +279,14 @@ export function DashboardView({
             />
           </Card>
 
-          {/* Luxury Vault Card (Vantage Bank right-side promo card) */}
-          <div className="relative flex min-h-[260px] flex-col justify-between overflow-hidden rounded-2xl border border-navy-800 bg-navy-950 p-6 text-white shadow-elevated lg:col-span-4">
+          {/* Luxury Vault Card (Vantage Bank right-side promo card with subtle 3D tilt + spotlight) */}
+          <TiltCard className="lg:col-span-4">
+          <SpotlightCard className="group flex h-full min-h-[260px] flex-col justify-between rounded-2xl border border-navy-800 bg-navy-950 p-6 text-white shadow-elevated">
             <img
               src="/images/vault-promo.jpg"
               alt=""
               aria-hidden="true"
-              className="absolute inset-0 h-full w-full object-cover object-right opacity-90"
+              className="media-hover-zoom absolute inset-0 h-full w-full object-cover object-right opacity-90"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-[#0B1B36]/95 via-[#0B1B36]/70 to-transparent" />
             <div className="relative max-w-[230px] space-y-2">
@@ -275,10 +312,13 @@ export function DashboardView({
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
-          </div>
+          </SpotlightCard>
+          </TiltCard>
         </div>
+        </ScrollReveal>
 
         {/* Bottom Editorial Quote Banner (Vantage Bank mountain card) */}
+        <ScrollReveal delayMs={60}>
         <section className="relative overflow-hidden rounded-2xl border border-line bg-white shadow-card">
           <img
             src="/images/journey-mountain.jpg"
@@ -299,6 +339,7 @@ export function DashboardView({
             </div>
           </div>
         </section>
+        </ScrollReveal>
       </div>
     );
   }
@@ -382,15 +423,15 @@ export function DashboardView({
 
   return (
     <div className="space-y-6">
-      {/* Vantage-Style Architectural Active Case Hero Banner */}
-      <section className="relative overflow-hidden rounded-3xl border border-navy-800 bg-navy-950 text-white shadow-elevated">
-        <img
-          src="/images/hero-banner.jpg"
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-80"
-        />
+      {/* Vantage-Style Architectural Active Case Hero Banner with Parallax, Spotlight & Floating 3D Accents */}
+      <SpotlightCard
+        glowColor="rgba(200, 164, 93, 0.14)"
+        className="group relative rounded-3xl border border-navy-800 bg-navy-950 text-white shadow-elevated"
+      >
+        <ParallaxHeroBg src="/images/hero-banner.jpg" className="opacity-80" />
         <div className="absolute inset-0 bg-gradient-to-r from-[#0B1B36]/95 via-[#0B1B36]/75 to-[#0B1B36]/40" />
+        <Floating3DElement className="absolute right-8 top-5 hidden h-16 w-16 rounded-2xl border border-teal-300/20 bg-teal-400/5 backdrop-blur-sm lg:block" />
+        <Floating3DElement delayed className="absolute bottom-5 right-1/3 hidden h-9 w-9 rounded-xl border border-white/15 bg-white/5 backdrop-blur-sm lg:block" />
 
         <div className="relative flex flex-col gap-5 p-6 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0 space-y-2.5">
@@ -413,73 +454,89 @@ export function DashboardView({
               <span className="tabular-nums">Updated {formatDateTime(activeCase.updated_at)}</span>
             </p>
             <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => onNavigate(nextRecommended.view)}
-                className="gold-pill-gradient inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold text-navy-950 shadow-gold transition-transform hover:scale-[1.02]"
-              >
-                {nextRecommended.label}
-                <ArrowRight className="h-4 w-4" />
-              </button>
+              <Magnetic strength={4}>
+                <button
+                  type="button"
+                  onClick={() => onNavigate(nextRecommended.view)}
+                  className="gold-pill-gradient inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold text-navy-950 shadow-gold transition-transform hover:scale-[1.02]"
+                >
+                  {nextRecommended.label}
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </Magnetic>
             </div>
           </div>
 
-          <div className="w-full max-w-xs shrink-0 rounded-2xl border border-white/20 bg-navy-950/65 p-5 backdrop-blur-md">
-            <p className="text-[11px] font-medium text-slate-300">Calculated Effective APR</p>
-            <p className="tabular-nums mt-1 text-3xl font-semibold text-white">
-              {formatPct(calcEff)}
-            </p>
-            {gapPP !== null && (
-              <p className="tabular-nums mt-1.5 inline-flex items-center rounded-full border border-rose-400/35 bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-rose-200">
-                {formatPP(gapPP)} · {formatBps(gapBps)} vs KFS
+          <Tilt3DCard maxTilt={4} glowColor="rgba(229, 209, 161, 0.22)" className="w-full max-w-xs shrink-0">
+            <GlassPanel3D className="p-5">
+              <p className="text-[11px] font-medium text-slate-300">Calculated Effective APR</p>
+              <p className="tabular-nums mt-1 text-3xl font-semibold text-white">
+                {formatPct(calcEff)}
               </p>
-            )}
-          </div>
+              {gapPP !== null && (
+                <p className="tabular-nums mt-1.5 inline-flex items-center rounded-full border border-rose-400/35 bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-rose-200">
+                  {formatPP(gapPP)} · {formatBps(gapBps)} vs KFS
+                </p>
+              )}
+            </GlassPanel3D>
+          </Tilt3DCard>
         </div>
-      </section>
+      </SpotlightCard>
 
-      {/* 4 Crisp White KPI Cards (Alternating Navy & Champagne Gold Circles) */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Disclosed Effective APR"
-          value={formatPct(disclosedEff)}
-          icon={<Percent className="h-5 w-5" />}
-          footnote={analysis ? 'From Key Facts Statement' : 'Awaiting extraction'}
-        />
+      {/* 4 Crisp White KPI Cards (3D Tilt + Staggered Entrance) */}
+      <StaggerContainer className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Tilt3DCard>
+          <StatCard
+            className="h-full"
+            label="Disclosed Effective APR"
+            value={formatPct(disclosedEff)}
+            icon={<Percent className="h-5 w-5" />}
+            footnote={analysis ? 'From Key Facts Statement' : 'Awaiting extraction'}
+          />
+        </Tilt3DCard>
 
-        <StatCard
-          variant="gold"
-          label="Calculated Effective APR"
-          value={formatPct(calcEff)}
-          icon={<TrendingUp className="h-5 w-5" />}
-          delta={gapPP !== null ? formatBps(gapBps) : undefined}
-          deltaTone={gapPP !== null && gapPP > 0.1 ? 'negative' : 'positive'}
-          footnote="(1 + r_m)^12 - 1"
-        />
+        <Tilt3DCard>
+          <StatCard
+            className="h-full"
+            variant="gold"
+            label="Calculated Effective APR"
+            value={formatPct(calcEff)}
+            icon={<TrendingUp className="h-5 w-5" />}
+            delta={gapPP !== null ? formatBps(gapBps) : undefined}
+            deltaTone={gapPP !== null && gapPP > 0.1 ? 'negative' : 'positive'}
+            footnote="(1 + r_m)^12 - 1"
+          />
+        </Tilt3DCard>
 
-        <StatCard
-          label="Undisclosed Charges"
-          value={analysis ? formatINR(analysis.total_undisclosed_charges_inr) : '—'}
-          icon={<IndianRupee className="h-5 w-5" />}
-          delta={
-            analysis && analysis.total_undisclosed_charges_inr > 0 ? 'Discrepancy' : undefined
-          }
-          deltaTone="warning"
-          footnote={
-            analysis?.net_disbursed_inr ? `Net: ${formatINR(analysis.net_disbursed_inr)}` : 'From statement'
-          }
-        />
+        <Tilt3DCard>
+          <StatCard
+            className="h-full"
+            label="Undisclosed Charges"
+            value={analysis ? formatINR(analysis.total_undisclosed_charges_inr) : '—'}
+            icon={<IndianRupee className="h-5 w-5" />}
+            delta={
+              analysis && analysis.total_undisclosed_charges_inr > 0 ? 'Discrepancy' : undefined
+            }
+            deltaTone="warning"
+            footnote={
+              analysis?.net_disbursed_inr ? `Net: ${formatINR(analysis.net_disbursed_inr)}` : 'From statement'
+            }
+          />
+        </Tilt3DCard>
 
-        <StatCard
-          variant="gold"
-          label="Findings & Approvals"
-          value={analysis ? activeFindings.length : '—'}
-          icon={<FileCheck2 className="h-5 w-5" />}
-          delta={approvedCount > 0 ? `${approvedCount} approved` : analysis ? 'Needs approval' : undefined}
-          deltaTone={approvedCount > 0 ? 'positive' : 'neutral'}
-          footnote={`${activeCase.documents.length} doc(s) uploaded`}
-        />
-      </section>
+        <Tilt3DCard>
+          <StatCard
+            className="h-full"
+            variant="gold"
+            label="Findings & Approvals"
+            value={analysis ? activeFindings.length : '—'}
+            icon={<FileCheck2 className="h-5 w-5" />}
+            delta={approvedCount > 0 ? `${approvedCount} approved` : analysis ? 'Needs approval' : undefined}
+            deltaTone={approvedCount > 0 ? 'positive' : 'neutral'}
+            footnote={`${activeCase.documents.length} doc(s) uploaded`}
+          />
+        </Tilt3DCard>
+      </StaggerContainer>
 
       {analysis?.stale && (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 shadow-card">
@@ -495,6 +552,7 @@ export function DashboardView({
       )}
 
       {/* Main 2-Column Grid */}
+      <ScrollReveal>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-8">
           <Card>
@@ -506,51 +564,52 @@ export function DashboardView({
               {workflowSteps.map((st, idx) => {
                 const Icon = st.icon;
                 return (
-                  <button
-                    key={String(st.id)}
-                    type="button"
-                    disabled={!st.unlocked}
-                    onClick={() => onNavigate(st.id)}
-                    className={`flex items-center justify-between gap-3 rounded-xl border p-4 text-left transition-all duration-150 ${
-                      st.stale
-                        ? 'border-amber-300 bg-amber-50/50 hover:border-amber-400'
-                        : st.done
-                          ? 'border-emerald-200 bg-emerald-50/35 hover:border-emerald-300'
-                          : st.unlocked
-                            ? 'border-line bg-white hover:border-teal-400 hover:bg-teal-50/30'
-                            : 'cursor-not-allowed border-line bg-surface-subtle opacity-65'
-                    }`}
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border ${
-                          st.done
-                            ? 'border-emerald-200 bg-white text-emerald-600'
+                  <StaggerItem key={String(st.id)} index={idx} stepMs={70}>
+                    <button
+                      type="button"
+                      disabled={!st.unlocked}
+                      onClick={() => onNavigate(st.id)}
+                      className={`paper-depth-hover flex w-full items-center justify-between gap-3 rounded-xl border p-4 text-left ${
+                        st.stale
+                          ? 'border-amber-300 bg-amber-50/50 hover:border-amber-400'
+                          : st.done
+                            ? 'border-emerald-200 bg-emerald-50/35 hover:border-emerald-300'
                             : st.unlocked
-                              ? 'border-navy-900 bg-navy-950 text-teal-300'
-                              : 'border-line bg-surface-muted text-slate-400'
-                        }`}
-                      >
-                        {st.done ? (
-                          <CheckCircle2 className="h-4 w-4" />
-                        ) : !st.unlocked ? (
-                          <Lock className="h-3.5 w-3.5" />
-                        ) : (
-                          <Icon className="h-4 w-4" />
-                        )}
+                              ? 'border-line bg-white hover:border-teal-400 hover:bg-teal-50/30'
+                              : 'cursor-not-allowed border-line bg-surface-subtle opacity-65'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div
+                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-transform duration-300 ${
+                            st.done
+                              ? 'border-emerald-200 bg-white text-emerald-600'
+                              : st.unlocked
+                                ? 'border-navy-900 bg-navy-950 text-teal-300'
+                                : 'border-line bg-surface-muted text-slate-400'
+                          }`}
+                        >
+                          {st.done ? (
+                            <CheckCircle2 className="h-4 w-4" />
+                          ) : !st.unlocked ? (
+                            <Lock className="h-3.5 w-3.5" />
+                          ) : (
+                            <Icon className="h-4 w-4" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block font-mono text-[10px] font-semibold text-slate-400">
+                            STEP 0{idx + 1}
+                          </span>
+                          <span className="block truncate text-[13px] font-semibold text-navy-950">
+                            {st.title}
+                          </span>
+                          <span className="block truncate text-[11px] text-slate-500">{st.meta}</span>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <span className="block font-mono text-[10px] font-semibold text-slate-400">
-                          STEP 0{idx + 1}
-                        </span>
-                        <span className="block truncate text-[13px] font-semibold text-navy-950">
-                          {st.title}
-                        </span>
-                        <span className="block truncate text-[11px] text-slate-500">{st.meta}</span>
-                      </div>
-                    </div>
-                    {st.unlocked && <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />}
-                  </button>
+                      {st.unlocked && <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />}
+                    </button>
+                  </StaggerItem>
                 );
               })}
             </div>
@@ -610,12 +669,13 @@ export function DashboardView({
 
         {/* Right Column: Luxury Vault Card + Recent Activity */}
         <div className="space-y-5 lg:col-span-4">
-          <div className="relative flex min-h-[215px] flex-col justify-between overflow-hidden rounded-2xl border border-navy-800 bg-navy-950 p-5 text-white shadow-elevated">
+          <TiltCard>
+          <SpotlightCard className="group relative flex min-h-[215px] flex-col justify-between rounded-2xl border border-navy-800 bg-navy-950 p-5 text-white shadow-elevated">
             <img
               src="/images/vault-promo.jpg"
               alt=""
               aria-hidden="true"
-              className="absolute inset-0 h-full w-full object-cover object-right opacity-90"
+              className="media-hover-zoom absolute inset-0 h-full w-full object-cover object-right opacity-90"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-[#0B1B36]/95 via-[#0B1B36]/75 to-transparent" />
             <div className="relative max-w-[220px] space-y-1.5">
@@ -623,7 +683,7 @@ export function DashboardView({
                 RB-IOS 2026
               </span>
               <h3 className="font-serif text-lg font-semibold leading-snug text-white">
-                {analysis ? analysis.eligibility.eligibility_status : 'Approval-Gated Vault'}
+                {analysis ? eligibilityLabel(analysis.eligibility.eligibility_status) : 'Approval-Gated Vault'}
               </h3>
               <p className="line-clamp-2 text-[11px] leading-relaxed text-slate-300">
                 {analysis
@@ -641,7 +701,8 @@ export function DashboardView({
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
-          </div>
+          </SpotlightCard>
+          </TiltCard>
 
           <Card>
             <CardHeader
@@ -706,8 +767,10 @@ export function DashboardView({
           </Card>
         </div>
       </div>
+      </ScrollReveal>
 
       {/* Bottom Mountain Quote Banner */}
+      <ScrollReveal delayMs={80}>
       <section className="relative overflow-hidden rounded-2xl border border-line bg-white shadow-card">
         <img
           src="/images/journey-mountain.jpg"
@@ -730,6 +793,7 @@ export function DashboardView({
           )}
         </div>
       </section>
+      </ScrollReveal>
     </div>
   );
 }
