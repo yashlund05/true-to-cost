@@ -79,7 +79,7 @@ def _canonical_json(payload: dict[str, Any]) -> str:
 
 def compute_event_hash(payload_without_hash: dict[str, Any], prev_hash: str) -> str:
     """Compute SHA-256 over canonical JSON payload concatenated with prev_hash."""
-    raw = f"{_canonical_json(payload_without_hash)}{prev_hash}".encode("utf-8")
+    raw = f"{_canonical_json(payload_without_hash)}{prev_hash}".encode()
     return hashlib.sha256(raw).hexdigest()
 
 

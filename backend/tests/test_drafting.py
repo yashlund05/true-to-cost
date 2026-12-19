@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from io import BytesIO
 
-from docx import Document
 import pytest
+from docx import Document
 
 from app.documents import export_draft_docx, export_draft_pdf
 from app.draft import (
@@ -15,6 +15,8 @@ from app.draft import (
 )
 from app.eligibility import evaluate_eligibility
 from app.schemas import (
+    KFS,
+    MANDATORY_DISCLAIMER,
     Analysis,
     Approval,
     ConsentStatus,
@@ -27,8 +29,6 @@ from app.schemas import (
     Finding,
     FindingSeverity,
     GrievanceContext,
-    KFS,
-    MANDATORY_DISCLAIMER,
     REResponseStatus,
     SourceRef,
     Statement,

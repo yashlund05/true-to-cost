@@ -12,8 +12,9 @@ Rejects draft generation (`POST /api/cases/{id}/draft`) with HTTP 403
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
 
 APPROVAL_REQUIRED_CODE = "APPROVAL_REQUIRED"
 

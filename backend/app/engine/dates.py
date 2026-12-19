@@ -6,8 +6,8 @@ Zero external dependencies. Strict ISO-8601 (YYYY-MM-DD) parsing.
 from __future__ import annotations
 
 import calendar
-from datetime import date, datetime, timedelta
 import re
+from datetime import date, datetime, timedelta
 
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 

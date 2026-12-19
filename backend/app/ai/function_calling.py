@@ -16,20 +16,20 @@ Security Boundary & Anti-Override Guarantee (Zero Trust in Model-Supplied Values
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass, field
 import hashlib
 import json
 import math
 import time
-from typing import Any
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any
 
 from ..config import AppConfig, get_config
 from ..engine.apr import (
     APR_CONVENTION,
-    APRResult,
     DEFAULT_TOLERANCE,
+    APRResult,
     calculate_apr,
 )
 from ..engine.cashflows import validate_cash_flows
@@ -164,22 +164,27 @@ def _compare_model_args(model_args: dict[str, Any], canonical: dict[str, Any]) -
             if expected is None or not _numbers_close(model_args[numeric_key], expected):
                 mismatches.append(numeric_key)
 
-    if "tenure_months" in model_args and model_args["tenure_months"] is not None:
-        if isinstance(model_args["tenure_months"], bool) or int(model_args["tenure_months"]) != int(
-            canonical["tenure_months"]
-        ):
-            mismatches.append("tenure_months")
+    if (
+        "tenure_months" in model_args
+        and model_args["tenure_months"] is not None
+        and (
+            isinstance(model_args["tenure_months"], bool)
+            or int(model_args["tenure_months"]) != int(canonical["tenure_months"])
+        )
+    ):
+        mismatches.append("tenure_months")
 
-    if "tolerance" in model_args and model_args["tolerance"] is not None:
-        if not _numbers_close(model_args["tolerance"], DEFAULT_TOLERANCE, tol=1e-12):
-            mismatches.append("tolerance")
+    if (
+        "tolerance" in model_args
+        and model_args["tolerance"] is not None
+        and not _numbers_close(model_args["tolerance"], DEFAULT_TOLERANCE, tol=1e-12)
+    ):
+        mismatches.append("tolerance")
 
     if "cash_flows" in model_args and model_args["cash_flows"] is not None:
         raw_cf = model_args["cash_flows"]
         expected_cf = canonical["cash_flows"]
-        if not isinstance(raw_cf, list) or len(raw_cf) != len(expected_cf):
-            mismatches.append("cash_flows")
-        elif any(not _numbers_close(a, b) for a, b in zip(raw_cf, expected_cf)):
+        if not isinstance(raw_cf, list) or len(raw_cf) != len(expected_cf) or any(not _numbers_close(a, b) for a, b in zip(raw_cf, expected_cf)):
             mismatches.append("cash_flows")
 
     return mismatches

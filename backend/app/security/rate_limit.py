@@ -107,12 +107,12 @@ class TokenBucketRateLimiter:
                 return RateLimitDecision(
                     allowed=True,
                     limit=self.rule.requests,
-                    remaining=int(math.floor(bucket.tokens)),
+                    remaining=math.floor(bucket.tokens),
                     retry_after_seconds=0,
                 )
 
             deficit = cost - bucket.tokens
-            retry_after = max(1, int(math.ceil(deficit / self.rule.refill_per_second)))
+            retry_after = max(1, math.ceil(deficit / self.rule.refill_per_second))
             return RateLimitDecision(
                 allowed=False,
                 limit=self.rule.requests,

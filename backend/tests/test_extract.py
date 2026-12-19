@@ -8,8 +8,14 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+
 from app.config import AppConfig, clear_config_cache
-from app.extract import DocumentInput, ExtractionError, extract_case, extract_case_documents
+from app.extract import (
+    DocumentInput,
+    ExtractionError,
+    extract_case,
+    extract_case_documents,
+)
 from app.schemas import KFS, DocumentType, Screenshot, SourceRef, Statement
 from app.store import MemoryStore
 

@@ -5,9 +5,9 @@ Zero Gemini/LLM dependencies. Pure Python stdlib only.
 
 from .apr import (
     APR_CONVENTION,
-    APRResult,
     DEFAULT_MAX_ITERATIONS,
     DEFAULT_TOLERANCE,
+    APRResult,
     calculate_apr,
     calculate_disclosed_fee_apr,
     calculate_monthly_irr,
@@ -30,9 +30,9 @@ from .dates import (
 
 __all__ = [
     "APR_CONVENTION",
-    "APRResult",
     "DEFAULT_MAX_ITERATIONS",
     "DEFAULT_TOLERANCE",
+    "APRResult",
     "add_months",
     "build_amortization_schedule",
     "build_cash_flows",

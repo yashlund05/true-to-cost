@@ -24,7 +24,7 @@ deterministic Python code. Gemini NEVER decides eligibility or overrides dates.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from .engine.dates import parse_iso_date
 from .schemas import (
@@ -72,7 +72,7 @@ def evaluate_eligibility(
     raw_eval = evaluation_date or context.evaluation_date
     eval_date = _safe_parse_iso(raw_eval) if isinstance(raw_eval, str) else raw_eval
     if eval_date is None:
-        eval_date = datetime.now(timezone.utc).date()
+        eval_date = datetime.now(UTC).date()
 
     # Effective waiting period is NEVER hardcoded to flat 30 days when a longer
     # RBI, NPCI, or card-network guideline timeline applies.
@@ -255,7 +255,7 @@ def evaluate_eligibility(
         )
 
     evidence = [
-        f"grievance_context.approached_re_first=true",
+        "grievance_context.approached_re_first=true",
         f"grievance_context.initial_grievance_date={initial_dt.isoformat()}",
         f"grievance_context.applicable_timeline_source={context.applicable_timeline_source.value}",
         f"grievance_context.applicable_wait_days={effective_wait_days}",

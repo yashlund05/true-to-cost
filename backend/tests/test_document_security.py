@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+
 import pytest
 
 from app.document_security import (
@@ -13,8 +14,17 @@ from app.document_security import (
     validate_file_count,
     validate_upload,
 )
-from app.security.rate_limit import MultiTierRateLimiter, RateLimitRule, TokenBucketRateLimiter
-from app.security.redaction import mask_account_number, redact_data, redact_headers, redact_text
+from app.security.rate_limit import (
+    MultiTierRateLimiter,
+    RateLimitRule,
+    TokenBucketRateLimiter,
+)
+from app.security.redaction import (
+    mask_account_number,
+    redact_data,
+    redact_headers,
+    redact_text,
+)
 
 MINIMAL_PDF = (
     b"%PDF-1.4\n"

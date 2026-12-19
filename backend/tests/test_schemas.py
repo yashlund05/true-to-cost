@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from app.schemas import (
     APR_CONVENTION,
     GENESIS_PREV_HASH,
+    KFS,
     MANDATORY_DISCLAIMER,
     Analysis,
     ApplicableTimelineSource,
@@ -30,7 +31,6 @@ from app.schemas import (
     FindingLifecycle,
     FindingSeverity,
     GrievanceContext,
-    KFS,
     MarketingClaim,
     REResponseStatus,
     Screenshot,

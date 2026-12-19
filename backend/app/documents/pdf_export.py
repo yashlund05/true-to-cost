@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from io import BytesIO
 import re
+from io import BytesIO
 from xml.sax.saxutils import escape
 
-from ..schemas import Draft, EligibilityDecision, Finding, MANDATORY_DISCLAIMER
+from ..schemas import MANDATORY_DISCLAIMER, Draft, EligibilityDecision, Finding
 
 
 def _sanitize_for_pdf(text: str) -> str:

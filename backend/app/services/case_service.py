@@ -48,6 +48,7 @@ from app.extract import DocumentInput, extract_case_documents
 from app.rules import compute_total_undisclosed_charges, evaluate_rules
 from app.schemas import (
     APR_CONVENTION,
+    KFS,
     Analysis,
     Approval,
     CaseRecord,
@@ -62,7 +63,6 @@ from app.schemas import (
     Finding,
     FindingLifecycle,
     GrievanceContext,
-    KFS,
     Screenshot,
     Statement,
     ToolCallTrace,

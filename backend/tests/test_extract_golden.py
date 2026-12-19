@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from app.config import get_config
 from app.extract import extract_case
 from app.store import MemoryStore

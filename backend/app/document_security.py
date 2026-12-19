@@ -207,13 +207,8 @@ def _check_forbidden_payload(data: bytes) -> None:
             )
 
     head_lower = data[:512].lstrip().lower()
-    if (
-        head_lower.startswith(b"<!doctype html")
-        or head_lower.startswith(b"<html")
-        or head_lower.startswith(b"<script")
-        or head_lower.startswith(b"<svg")
-        or head_lower.startswith(b"<?php")
-        or head_lower.startswith(b"<?xml")
+    if head_lower.startswith(
+        (b"<!doctype html", b"<html", b"<script", b"<svg", b"<?php", b"<?xml")
     ):
         raise DocumentValidationError(
             status_code=415,

@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from io import BytesIO
 import re
+from io import BytesIO
 
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.shared import Inches, Pt, RGBColor
 
-from ..schemas import Draft, EligibilityDecision, Finding, MANDATORY_DISCLAIMER
+from ..schemas import MANDATORY_DISCLAIMER, Draft, EligibilityDecision, Finding
 
 NAVY_RGB = RGBColor(0x0F, 0x27, 0x47)
 TEAL_RGB = RGBColor(0x0D, 0x94, 0x88)

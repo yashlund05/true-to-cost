@@ -7,6 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+
 from app.analysis import run_analysis_full
 from app.approvals import record_approval
 from app.audit import AuditLogger

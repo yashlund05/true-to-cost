@@ -9,13 +9,13 @@ Mandatory rules:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
 import logging
-from pathlib import Path
 import random
 import re
 import time
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from ..config import AppConfig, get_config

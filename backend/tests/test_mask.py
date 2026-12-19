@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 
 import pytest
+
 from app.mask import mask_obj, mask_text
 
 # ---------------------------------------------------------------------------

@@ -6,7 +6,8 @@ is implemented by `backend-api`.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from app.security.auth import (
@@ -45,7 +46,7 @@ def test_hash_and_constant_time_verify() -> None:
 
 
 def test_expiry_and_revocation_helpers() -> None:
-    now = datetime(2026, 12, 19, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 10, 0, 0, tzinfo=UTC)
     expires_at = create_session_expiry(hours=24, now=now)
     assert expires_at == "2026-12-20T10:00:00Z"
     assert is_session_expired(expires_at, now=now) is False
@@ -67,7 +68,7 @@ def test_case_ownership_validation() -> None:
 
 
 def test_validate_session_access_happy_path_and_failures() -> None:
-    now = datetime(2026, 12, 19, 10, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 19, 10, 0, 0, tzinfo=UTC)
     raw = generate_session_token()
     session = {
         "session_id": "sess_01",

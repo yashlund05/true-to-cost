@@ -5,9 +5,9 @@ All calculations use Python stdlib only — zero LLM/Gemini dependencies.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from datetime import date
-import math
 from typing import Any
 
 from .dates import add_months, parse_iso_date

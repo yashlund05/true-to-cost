@@ -10,18 +10,18 @@ CRITICAL HONESTY RULES:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import json
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from ..config import AppConfig, get_config
 from ..schemas import (
+    KFS,
     DocumentType,
     ExecutionMode,
     Extraction,
     FeeItem,
-    KFS,
     MarketingClaim,
     Screenshot,
     SourceRef,
