@@ -24,15 +24,15 @@
 | Case A disclosed APR (`₹4,94,000 / 36m / ₹17,086`) | PASS | **PASS** | Reconciled vs 50-digit `Decimal` (`15.892197%` eff / `14.840036%` nom) |
 | Case A actual APR (`₹4,67,280 / 36m / ₹17,086`) | PASS | **PASS** | Reconciled vs 50-digit `Decimal` (`20.530672%` eff / `18.819454%` nom); gap `+4.638474 pp` eff / `₹26,720` undisclosed |
 | Edge-case tests | PARTIAL | **PASS** | Negative IRR, ultra-low/high rates, 240m/360m tenures, multi-sign-change rejection, `NaN`/`±Inf`, numeric strings, `bool`, determinism, mutation isolation |
-| Full regression suite | PASS (prior baseline) | **PARTIAL (external)** | **284 passed, 1 skipped, 1 failed** (only failure is Person 2's `test_analysis.py:204` from `origin/main` `ceeff07` asserting old Kuber 4-debit count vs active Meridian 5-debit `cached_extraction.json`) |
+| Full regression suite | PASS (prior baseline) | **PASS** | **285 passed, 1 skipped, 0 failed, 1 warning** (`FULL_EXIT=0`) after updating `test_analysis.py:204` to match active *Meridian FinServe* 5-debit `cached_extraction.json` (`₹26,720`) |
 | Independent mathematical QA | NOT VERIFIED | **PASS** | Standalone 50-digit `Decimal` bisection (`p2-qa`, zero imports from `backend/app/engine/`); max `monthly_irr` diff **`1.105E-16`**; zero hardcoded reference constants |
 
 ---
 
-## Final Verdict: **PASS (Phase 2 Engine Scope)** / **CONDITIONAL PASS (Full Repo Regression)**
+## Final Verdict: **PASS**
 
-- **Phase 2 Deterministic APR & Date Engine:** **PASS** — all **108 / 108** targeted tests (`test_apr.py` 38, `test_cashflows.py` 37, `test_dates.py` 33) pass, independent 50-digit `Decimal` reconciliation passed to `1.105E-16` on `monthly_irr`, zero hardcoded benchmarks, ADR-004 intact.
-- **External Regression Note (`origin/main` `ceeff07`):** `backend/tests/test_analysis.py::test_run_analysis_cached_kuber_extraction_undisclosed_total` (line 204) fails with `assert 5 == 4` because it still asserts the retired *Kuber QuickFin* 4-debit count against `cached_extraction.json` regenerated from active *Meridian FinServe* `golden.json` (5 debits totalling ₹26,720). Left untouched to respect Person 2's file ownership.
+- **Phase 2 Deterministic APR & Date Engine:** **PASS** — all **108 / 108** targeted tests (`test_apr.py` 38, `test_cashflows.py` 37, `test_dates.py` 33) and the full backend suite (**285 passed, 1 skipped, 0 failed**) pass, independent 50-digit `Decimal` reconciliation passed to `1.105E-16` on `monthly_irr`, zero hardcoded benchmarks, ADR-004 intact.
+- **Fixture Alignment Follow-Up (2026-12-19):** Updated `backend/tests/test_analysis.py::test_run_analysis_cached_meridian_extraction_undisclosed_total` (line 204) from retired Kuber 4-debit count to active *Meridian FinServe* 5-debit count (`₹26,720.00`).
 
 ## Report Index (Split Ownership)
 - `docs/phase-reports/PHASE_02_INITIAL_AUDIT.md` — Coordinator (`AGENT-00`)

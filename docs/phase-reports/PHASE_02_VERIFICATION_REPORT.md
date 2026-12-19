@@ -89,3 +89,14 @@ git diff --check
 
 1. **`cashflows.py:216` closing-balance clamp:** On ₹50,00,000 @ 9.5% over `240m`/`360m`, `build_amortization_schedule` ends with `closing_balance = -1.65e-7` / `-1.48e-7` (~3e-14 relative to principal) due to the absolute `1e-9` clamp. Test asserts `pytest.approx(0.0, abs=1e-6)`. Optional future enhancement: `max(1e-9, 1e-12 * principal)`.
 2. **Full regression failure in `test_analysis.py`:** `test_run_analysis_cached_kuber_extraction_undisclosed_total` failed after `origin/main` merge (`eb8c1e3`) and should be triaged separately under Phase 3 / analysis tests.
+
+
+---
+
+## Post-Merge Update (2026-12-19) — Full Regression Green
+
+- Updated `backend/tests/test_analysis.py` (`test_run_analysis_cached_meridian_extraction_undisclosed_total`, line 204) from `4` (retired *Kuber QuickFin*) to `5` (active *Meridian FinServe* `cached_extraction.json`, totalling `₹26,720.00`).
+- **Targeted Phase 2 suite:** `108 passed` (`TARGETED_EXIT=0`).
+- **Full backend suite:** `285 passed, 1 skipped, 0 failed, 1 upstream warning` (`FULL_EXIT=0`).
+- **`git diff --check`:** `exit 0`.
+- **Commit `eacd2de` ancestor check:** `exit 0`; **ADR-004 (`docs/DECISION_LOG.md`):** unchanged.
