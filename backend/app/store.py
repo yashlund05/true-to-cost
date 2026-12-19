@@ -293,16 +293,18 @@ class LocalJsonCaseStore(CaseStore):
         return str(rel).replace("\\", "/")
 
     def get_document_bytes(self, storage_key: str) -> bytes | None:
+        base = self._base_dir.resolve()
         full = (self._base_dir / storage_key).resolve()
-        if not str(full).startswith(str(self._base_dir.resolve())):
+        if not full.is_relative_to(base):
             raise StorageBackendError("Invalid storage key path traversal attempt")
         if not full.exists():
             return None
         return full.read_bytes()
 
     def delete_document_bytes(self, storage_key: str) -> None:
+        base = self._base_dir.resolve()
         full = (self._base_dir / storage_key).resolve()
-        if str(full).startswith(str(self._base_dir.resolve())):
+        if full.is_relative_to(base):
             full.unlink(missing_ok=True)
 
     def find_session_by_token_hash(self, token_hash: str) -> CaseSession | None:
@@ -350,35 +352,99 @@ class FirestoreGcsCaseStore(CaseStore):
     storage_mode = "firestore_gcs"
     durable = True
 
-    def __init__(self, firestore_database: str, gcs_bucket: str) -> None:
+    def __init__(
+        self,
+        firestore_database: str,
+        gcs_bucket: str,
+        *,
+        firestore_client: Any | None = None,
+        storage_client: Any | None = None,
+    ) -> None:
         if not gcs_bucket.strip():
             raise StorageBackendError("GCS_BUCKET must be configured when STORAGE_MODE=gcp")
-        try:
-            from google.cloud import (
-                firestore,  # type: ignore[import-untyped]
-                storage,  # type: ignore[import-untyped]
-            )
-        except ImportError as exc:
-            raise StorageBackendError(
-                "GCP storage dependencies (google-cloud-firestore, google-cloud-storage) "
-                "are not installed. Refusing to fall back silently."
-            ) from exc
+        if firestore_client is None or storage_client is None:
+            try:
+                from google.cloud import (
+                    firestore,  # type: ignore[import-untyped]
+                    storage,  # type: ignore[import-untyped]
+                )
+            except ImportError as exc:
+                raise StorageBackendError(
+                    "GCP storage dependencies (google-cloud-firestore, google-cloud-storage) "
+                    "are not installed. Refusing to fall back silently."
+                ) from exc
+        else:
+            firestore = None
+            storage = None
 
         try:
-            self._db = firestore.Client(database=firestore_database)
-            self._storage_client = storage.Client()
+            self._db = (
+                firestore_client
+                if firestore_client is not None
+                else firestore.Client(database=firestore_database)
+            )
+            self._storage_client = (
+                storage_client if storage_client is not None else storage.Client()
+            )
             self._bucket = self._storage_client.bucket(gcs_bucket)
             self._bucket_name = gcs_bucket
+        except StorageBackendError:
+            raise
         except Exception as exc:
             raise StorageBackendError(f"Failed to initialize GCP clients: {exc}") from exc
 
     def _doc_ref(self, case_id: str) -> Any:
         return self._db.collection("cases").document(case_id)
 
+    def _session_index_ref(self, token_hash: str) -> Any:
+        return self._db.collection("sessions_index").document(token_hash)
+
+    @staticmethod
+    def _session_index_payload(case_id: str, sess: CaseSession) -> dict[str, Any]:
+        return {
+            "token_hash": sess.token_hash,
+            "case_id": case_id,
+            "session_id": sess.session_id,
+            "expires_at": sess.expires_at,
+            "revoked_at": sess.revoked_at,
+        }
+
+    @staticmethod
+    def _extract_session_hashes(raw: dict[str, Any] | None) -> set[str]:
+        if not raw:
+            return set()
+        return {
+            sess["token_hash"]
+            for sess in raw.get("sessions", [])
+            if isinstance(sess, dict) and sess.get("token_hash")
+        }
+
     def create_case(self, case: CaseRecord) -> CaseRecord:
         try:
-            self._doc_ref(case.case_id).set(case.model_dump(mode="json"))
-            return case.model_copy(deep=True)
+            copied = case.model_copy(deep=True)
+            doc_ref = self._doc_ref(copied.case_id)
+            existing_snap = doc_ref.get()
+            old_hashes = (
+                self._extract_session_hashes(existing_snap.to_dict())
+                if getattr(existing_snap, "exists", False)
+                else set()
+            )
+            new_hashes = {s.token_hash for s in copied.sessions if s.token_hash}
+
+            batch = self._db.batch()
+            batch.set(doc_ref, copied.model_dump(mode="json"))
+            for stale_hash in old_hashes - new_hashes:
+                batch.delete(self._session_index_ref(stale_hash))
+            for sess in copied.sessions:
+                if sess.token_hash:
+                    batch.set(
+                        self._session_index_ref(sess.token_hash),
+                        self._session_index_payload(copied.case_id, sess),
+                    )
+            batch.commit()
+            return copied.model_copy(deep=True)
+        except StorageBackendError:
+            raise
         except Exception as exc:
             raise StorageBackendError(f"Firestore create_case failed: {exc}") from exc
 
@@ -388,15 +454,37 @@ class FirestoreGcsCaseStore(CaseStore):
             if not snap.exists:
                 return None
             return CaseRecord.model_validate(snap.to_dict())
+        except StorageBackendError:
+            raise
         except Exception as exc:
             raise StorageBackendError(f"Firestore get_case failed: {exc}") from exc
 
     def save_case(self, case: CaseRecord) -> CaseRecord:
         try:
+            doc_ref = self._doc_ref(case.case_id)
+            existing_snap = doc_ref.get()
+            if not getattr(existing_snap, "exists", False):
+                raise StorageBackendError(f"Case not found for update: {case.case_id}")
+            old_hashes = self._extract_session_hashes(existing_snap.to_dict())
+
             copied = case.model_copy(deep=True)
             copied.updated_at = utc_now_iso()
-            self._doc_ref(copied.case_id).set(copied.model_dump(mode="json"))
-            return copied
+            new_hashes = {s.token_hash for s in copied.sessions if s.token_hash}
+
+            batch = self._db.batch()
+            batch.set(doc_ref, copied.model_dump(mode="json"))
+            for stale_hash in old_hashes - new_hashes:
+                batch.delete(self._session_index_ref(stale_hash))
+            for sess in copied.sessions:
+                if sess.token_hash:
+                    batch.set(
+                        self._session_index_ref(sess.token_hash),
+                        self._session_index_payload(copied.case_id, sess),
+                    )
+            batch.commit()
+            return copied.model_copy(deep=True)
+        except StorageBackendError:
+            raise
         except Exception as exc:
             raise StorageBackendError(f"Firestore save_case failed: {exc}") from exc
 
@@ -407,8 +495,16 @@ class FirestoreGcsCaseStore(CaseStore):
                 return False
             for doc in case.documents:
                 self.delete_document_bytes(doc.storage_key)
-            self._doc_ref(case_id).delete()
+
+            batch = self._db.batch()
+            batch.delete(self._doc_ref(case_id))
+            for sess in case.sessions:
+                if sess.token_hash:
+                    batch.delete(self._session_index_ref(sess.token_hash))
+            batch.commit()
             return True
+        except StorageBackendError:
+            raise
         except Exception as exc:
             raise StorageBackendError(f"Firestore delete_case failed: {exc}") from exc
 
@@ -447,12 +543,14 @@ class FirestoreGcsCaseStore(CaseStore):
             raise StorageBackendError(f"GCS delete failed: {exc}") from exc
 
     def find_session_by_token_hash(self, token_hash: str) -> CaseSession | None:
-        # Stub query across active cases; production scale can maintain a dedicated sessions collection
+        if not token_hash:
+            return None
         try:
-            docs = self._db.collection("sessions_index").document(token_hash).get()
-            if not docs.exists:
+            index_snap = self._session_index_ref(token_hash).get()
+            if not index_snap.exists:
                 return None
-            case_id = docs.to_dict().get("case_id")
+            index_data = index_snap.to_dict() or {}
+            case_id = index_data.get("case_id")
             if not case_id:
                 return None
             case = self.get_case(case_id)
@@ -460,8 +558,10 @@ class FirestoreGcsCaseStore(CaseStore):
                 return None
             for sess in case.sessions:
                 if sess.token_hash == token_hash:
-                    return sess
+                    return sess.model_copy(deep=True)
             return None
+        except StorageBackendError:
+            raise
         except Exception as exc:
             raise StorageBackendError(f"Firestore session lookup failed: {exc}") from exc
 
@@ -720,27 +820,48 @@ class MemoryStore:
 
 
 _ASYNC_STORE_SINGLETON: AsyncCaseStore | None = None
+_ASYNC_STORE_MODE: str | None = None
 
 
 def reset_async_store() -> None:
     """Reset the cached async store singleton (intended for test isolation)."""
-    global _ASYNC_STORE_SINGLETON
+    global _ASYNC_STORE_SINGLETON, _ASYNC_STORE_MODE
     _ASYNC_STORE_SINGLETON = None
+    _ASYNC_STORE_MODE = None
 
 
 def get_store() -> AsyncCaseStore:
     """Return the cached singleton async case store configured by ``STORE`` / ``STORAGE_MODE``.
 
-    Raises ``NotImplementedError("Phase 8")`` when Firestore is requested.
+    - ``memory`` / ``local``: cached ``MemoryStore`` wrapping the configured sync ``CaseStore``.
+    - ``firestore`` / ``gcp`` / ``firestore_gcs``: constructs ``FirestoreGcsCaseStore``
+      and fails closed with ``StorageBackendError`` if config or GCP dependencies are missing.
+      Never silently falls back to in-memory storage.
     """
-    global _ASYNC_STORE_SINGLETON
+    global _ASYNC_STORE_SINGLETON, _ASYNC_STORE_MODE
     store_env = os.getenv("STORE", "").strip().lower()
     cfg = get_config()
     selected = store_env or cfg.storage_mode.lower()
-    if selected in {"firestore", "gcp", "firestore_gcs"}:
-        raise NotImplementedError("Phase 8")
-    if _ASYNC_STORE_SINGLETON is None:
+    canonical = "firestore_gcs" if selected in {"firestore", "gcp", "firestore_gcs"} else selected
+
+    if canonical not in {"memory", "local", "firestore_gcs"}:
+        raise ValueError(f"Unsupported storage mode: {selected!r}")
+
+    if _ASYNC_STORE_SINGLETON is not None and _ASYNC_STORE_MODE == canonical:
+        return _ASYNC_STORE_SINGLETON
+
+    if canonical == "firestore_gcs":
+        backend: CaseStore = FirestoreGcsCaseStore(
+            firestore_database=cfg.firestore_database,
+            gcs_bucket=cfg.gcs_bucket,
+        )
+    elif canonical == "local":
+        backend = LocalJsonCaseStore(base_dir=cfg.resolve_local_storage_dir())
+    else:
         from app.dependencies import get_store as get_sync_store
 
-        _ASYNC_STORE_SINGLETON = MemoryStore(backend=get_sync_store(cfg))
+        backend = get_sync_store(cfg)
+
+    _ASYNC_STORE_SINGLETON = MemoryStore(backend=backend)
+    _ASYNC_STORE_MODE = canonical
     return _ASYNC_STORE_SINGLETON

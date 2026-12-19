@@ -52,6 +52,16 @@ RUN groupadd --system --gid 10001 appgroup \
 COPY backend/requirements.txt /app/backend/requirements.txt
 RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
+# Optional production GCP dependencies (Firestore + Cloud Storage)
+# Default INSTALL_GCP=false keeps local-mode image lean; use --build-arg INSTALL_GCP=true for GCP builds.
+ARG INSTALL_GCP=false
+COPY backend/requirements-gcp.txt /app/backend/requirements-gcp.txt
+RUN if [ "$INSTALL_GCP" = "true" ]; then \
+        pip install --no-cache-dir -r /app/backend/requirements-gcp.txt; \
+    else \
+        echo "Skipping optional GCP dependencies (INSTALL_GCP=$INSTALL_GCP)"; \
+    fi
+
 # Copy backend application code and prompt templates
 COPY --chown=appuser:appgroup backend/ /app/backend/
 

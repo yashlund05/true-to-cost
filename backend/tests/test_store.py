@@ -11,6 +11,7 @@ from app.store import (
     AsyncCaseStore,
     InMemoryCaseStore,
     MemoryStore,
+    StorageBackendError,
     get_store,
     reset_async_store,
 )
@@ -79,18 +80,19 @@ async def test_memory_store_unknown_case_and_concurrency() -> None:
     assert loaded.is_sample is True
 
 
-def test_get_store_singleton_and_firestore_not_implemented(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_get_store_singleton_and_firestore_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     reset_async_store()
     clear_config_cache()
     monkeypatch.delenv("STORE", raising=False)
     monkeypatch.setenv("STORAGE_MODE", "memory")
+    monkeypatch.setenv("GCS_BUCKET", "")
 
     s1 = get_store()
     s2 = get_store()
     assert s1 is s2
 
     monkeypatch.setenv("STORE", "firestore")
-    with pytest.raises(NotImplementedError, match="Phase 8"):
+    with pytest.raises(StorageBackendError, match="GCS_BUCKET"):
         get_store()
 
     reset_async_store()
