@@ -10,17 +10,32 @@ Provides an abstract `CaseStore` interface with:
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import os
 import re
 import tempfile
 import threading
+import uuid
 from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, runtime_checkable
 
-from app.config import AppConfig
-from app.schemas import AuditEvent, CaseRecord, CaseSession, utc_now_iso
+from app.config import AppConfig, get_config
+from app.schemas import (
+    AuditEvent,
+    CaseRecord,
+    CaseSession,
+    CaseStatus,
+    DocumentRecord,
+    DocumentType,
+    ExecutionMode,
+    Extraction,
+    utc_now_iso,
+)
 
 
 class StorageBackendError(RuntimeError):
@@ -339,8 +354,10 @@ class FirestoreGcsCaseStore(CaseStore):
         if not gcs_bucket.strip():
             raise StorageBackendError("GCS_BUCKET must be configured when STORAGE_MODE=gcp")
         try:
-            from google.cloud import firestore  # type: ignore[import-untyped]
-            from google.cloud import storage  # type: ignore[import-untyped]
+            from google.cloud import (
+                firestore,  # type: ignore[import-untyped]
+                storage,  # type: ignore[import-untyped]
+            )
         except ImportError as exc:
             raise StorageBackendError(
                 "GCP storage dependencies (google-cloud-firestore, google-cloud-storage) "
@@ -486,3 +503,244 @@ def create_store(config: AppConfig) -> CaseStore:
     if mode == "local":
         return LocalJsonCaseStore(base_dir=config.resolve_local_storage_dir())
     return InMemoryCaseStore()
+
+
+# ------------------------------------------------------------------------------
+# Phase 3 Async Case Store Interface & Adapter over Sync CaseStore
+# ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class StoredDocument:
+    """Document metadata and bytes returned by the async store interface."""
+
+    kind: str
+    filename: str
+    mime: str
+    data: bytes
+    size_bytes: int
+    document_id: str = ""
+
+
+@dataclass
+class StoredCase:
+    """Case snapshot returned by the async store interface."""
+
+    case_id: str
+    is_sample: bool = False
+    status: str = CaseStatus.CREATED.value
+    documents: dict[str, StoredDocument] = field(default_factory=dict)
+    extraction: Extraction | None = None
+    fallback: bool = False
+
+
+@runtime_checkable
+class AsyncCaseStore(Protocol):
+    """Minimal async case store protocol (swappable to Firestore/GCS in Phase 8)."""
+
+    async def create_case(self, is_sample: bool = False) -> StoredCase: ...
+
+    async def get_case(self, case_id: str) -> StoredCase | None: ...
+
+    async def add_document(
+        self,
+        case_id: str,
+        kind: str,
+        filename: str,
+        mime: str,
+        data: bytes,
+    ) -> StoredDocument: ...
+
+    async def get_document(self, case_id: str, kind: str) -> StoredDocument | None: ...
+
+    async def save_extraction(
+        self,
+        case_id: str,
+        extraction: Extraction,
+        fallback: bool,
+    ) -> StoredCase: ...
+
+    async def set_status(self, case_id: str, status: str) -> StoredCase: ...
+
+
+class MemoryStore:
+    """Asyncio-safe case store adapter backed by the existing sync ``CaseStore``.
+
+    Writes real ``CaseRecord`` / ``DocumentRecord`` / ``Extraction`` aggregates into
+    the underlying ``CaseStore`` so cases and extractions remain visible to the
+    existing synchronous ``/analyze`` pipeline.
+    """
+
+    def __init__(self, backend: CaseStore | None = None) -> None:
+        self._backend: CaseStore = backend if backend is not None else InMemoryCaseStore()
+        self._lock = asyncio.Lock()
+        self._sample_flags: dict[str, bool] = {}
+
+    def _to_stored_case(self, record: CaseRecord) -> StoredCase:
+        docs: dict[str, StoredDocument] = {}
+        for doc in record.documents:
+            raw = self._backend.get_document_bytes(doc.storage_key) or b""
+            docs[doc.doc_type.value] = StoredDocument(
+                kind=doc.doc_type.value,
+                filename=doc.original_filename,
+                mime=doc.content_type,
+                data=raw,
+                size_bytes=doc.size_bytes,
+                document_id=doc.document_id,
+            )
+        is_sample = self._sample_flags.get(
+            record.case_id,
+            bool(record.case_key or record.synthetic_badge),
+        )
+        return StoredCase(
+            case_id=record.case_id,
+            is_sample=is_sample,
+            status=record.status.value,
+            documents=docs,
+            extraction=record.latest_extraction,
+            fallback=(record.mode == ExecutionMode.demo_fallback),
+        )
+
+    async def create_case(self, is_sample: bool = False) -> StoredCase:
+        async with self._lock:
+            case_id = f"case_{uuid.uuid4().hex[:12]}"
+            expires_at = (datetime.now(UTC) + timedelta(hours=24)).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
+            record = CaseRecord(
+                case_id=case_id,
+                title="Sample Loan Cost Audit" if is_sample else "Loan Cost Audit",
+                status=CaseStatus.CREATED,
+                mode=ExecutionMode.live,
+                synthetic_badge="SYNTHETIC — FOR DEMO" if is_sample else None,
+                case_key="case_a" if is_sample else None,
+                expires_at=expires_at,
+            )
+            created = self._backend.create_case(record)
+            self._sample_flags[case_id] = is_sample
+            return self._to_stored_case(created)
+
+    async def get_case(self, case_id: str) -> StoredCase | None:
+        async with self._lock:
+            record = self._backend.get_case(case_id)
+            if record is None:
+                return None
+            return self._to_stored_case(record)
+
+    async def add_document(
+        self,
+        case_id: str,
+        kind: str,
+        filename: str,
+        mime: str,
+        data: bytes,
+    ) -> StoredDocument:
+        doc_type = DocumentType(kind)
+        async with self._lock:
+            record = self._backend.get_case(case_id)
+            if record is None:
+                raise KeyError(f"Unknown case: {case_id}")
+            doc_id = f"doc_{uuid.uuid4().hex[:10]}"
+            raw = bytes(data)
+            storage_key = self._backend.put_document_bytes(
+                case_id=case_id,
+                document_id=doc_id,
+                filename=filename,
+                data=raw,
+                content_type=mime,
+            )
+            doc_record = DocumentRecord(
+                document_id=doc_id,
+                doc_type=doc_type,
+                original_filename=filename,
+                content_type=mime,
+                size_bytes=len(raw),
+                sha256=hashlib.sha256(raw).hexdigest(),
+                storage_backend=self._backend.storage_mode,
+                storage_key=storage_key,
+            )
+            record.documents = [d for d in record.documents if d.doc_type != doc_type]
+            record.documents.append(doc_record)
+            if record.status == CaseStatus.CREATED:
+                record.status = CaseStatus.DOCUMENTS_UPLOADED
+            self._backend.save_case(record)
+            return StoredDocument(
+                kind=doc_type.value,
+                filename=filename,
+                mime=mime,
+                data=raw,
+                size_bytes=len(raw),
+                document_id=doc_id,
+            )
+
+    async def get_document(self, case_id: str, kind: str) -> StoredDocument | None:
+        async with self._lock:
+            record = self._backend.get_case(case_id)
+            if record is None:
+                return None
+            for doc in record.documents:
+                if doc.doc_type.value == kind:
+                    raw = self._backend.get_document_bytes(doc.storage_key) or b""
+                    return StoredDocument(
+                        kind=doc.doc_type.value,
+                        filename=doc.original_filename,
+                        mime=doc.content_type,
+                        data=raw,
+                        size_bytes=doc.size_bytes,
+                        document_id=doc.document_id,
+                    )
+            return None
+
+    async def save_extraction(
+        self,
+        case_id: str,
+        extraction: Extraction,
+        fallback: bool,
+    ) -> StoredCase:
+        async with self._lock:
+            record = self._backend.get_case(case_id)
+            if record is None:
+                raise KeyError(f"Unknown case: {case_id}")
+            next_version = (record.latest_extraction.extraction_version + 1) if record.latest_extraction else 1
+            copied = extraction.model_copy(update={"extraction_version": next_version}, deep=True)
+            record.extractions.append(copied)
+            record.mode = ExecutionMode.demo_fallback if fallback else ExecutionMode.live
+            record.status = CaseStatus.EXTRACTED
+            saved = self._backend.save_case(record)
+            return self._to_stored_case(saved)
+
+    async def set_status(self, case_id: str, status: str) -> StoredCase:
+        async with self._lock:
+            record = self._backend.get_case(case_id)
+            if record is None:
+                raise KeyError(f"Unknown case: {case_id}")
+            record.status = CaseStatus(status)
+            saved = self._backend.save_case(record)
+            return self._to_stored_case(saved)
+
+
+_ASYNC_STORE_SINGLETON: AsyncCaseStore | None = None
+
+
+def reset_async_store() -> None:
+    """Reset the cached async store singleton (intended for test isolation)."""
+    global _ASYNC_STORE_SINGLETON
+    _ASYNC_STORE_SINGLETON = None
+
+
+def get_store() -> AsyncCaseStore:
+    """Return the cached singleton async case store configured by ``STORE`` / ``STORAGE_MODE``.
+
+    Raises ``NotImplementedError("Phase 8")`` when Firestore is requested.
+    """
+    global _ASYNC_STORE_SINGLETON
+    store_env = os.getenv("STORE", "").strip().lower()
+    cfg = get_config()
+    selected = store_env or cfg.storage_mode.lower()
+    if selected in {"firestore", "gcp", "firestore_gcs"}:
+        raise NotImplementedError("Phase 8")
+    if _ASYNC_STORE_SINGLETON is None:
+        from app.dependencies import get_store as get_sync_store
+
+        _ASYNC_STORE_SINGLETON = MemoryStore(backend=get_sync_store(cfg))
+    return _ASYNC_STORE_SINGLETON
