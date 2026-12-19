@@ -1,0 +1,480 @@
+{
+  "case_id": "CASE-A-HERO",
+  "synthetic_watermark": "SYNTHETIC – FOR DEMO",
+  "extraction": {
+    "kfs": {
+      "lender": {
+        "value": "Kuber QuickFin NBFC Pvt Ltd",
+        "source": {
+          "doc_kind": "kfs",
+          "page": 1,
+          "quote": "Kuber QuickFin NBFC Pvt Ltd"
+        }
+      },
+      "borrower": {
+        "value": "Ananya R. Deshpande",
+        "source": {
+          "doc_kind": "kfs",
+          "page": 1,
+          "quote": "Ananya R. Deshpande"
+        }
+      },
+      "loan_account_ref": {
+        "value": "KQF-PL-2026-0905-8841",
+        "source": {
+          "doc_kind": "kfs",
+          "page": 1,
+          "quote": "KQF-PL-2026-0905-8841"
+        }
+      },
+      "principal": {
+        "value": 500000.0,
+        "source": {
+          "doc_kind": "kfs",
+          "page": 1,
+          "quote": "₹5,00,000.00"
+        }
+      },
+      "tenure_months": {
+        "value": 36,
+        "source": {
+          "doc_kind": "kfs",
+          "page": 1,
+          "quote": "36 months"
+        }
+      },
+      "rate_pa": {
+        "value": 14.0,
+        "source": {
+          "doc_kind": "kfs",
+          "page": 1,
+          "quote": "14.00% p.a. (Fixed, Reducing Balance)"
+        }
+      },
+      "disclosed_apr": {
+        "value": 14.84,
+        "source": {
+          "doc_kind": "kfs",
+          "page": 1,
+          "quote": "14.84% (computed on net disbursed amount, monthly IRR × 12)"
+        }
+      },
+      "emi": {
+        "value": 17089.0,
+        "source": {
+          "doc_kind": "kfs",
+          "page": 1,
+          "quote": "36 monthly instalments of ₹17,089.00 each"
+        }
+      },
+      "disbursal_date": {
+        "value": "2026-09-05",
+        "source": {
+          "doc_kind": "kfs",
+          "page": 1,
+          "quote": "100% upfront disbursal on 05-09-2026"
+        }
+      },
+      "first_emi_date": {
+        "value": "2026-10-05",
+        "source": {
+          "doc_kind": "kfs",
+          "page": 1,
+          "quote": "05-10-2026 (Last EMI: 05-09-2029)"
+        }
+      },
+      "fees": [
+        {
+          "name": "Processing Fee",
+          "base_amount": 5000.0,
+          "gst_amount": 900.0,
+          "total_amount": 5900.0,
+          "upfront": true,
+          "source": {
+            "doc_kind": "kfs",
+            "page": 1,
+            "quote": "Processing Fee | 1.00% of Principal (One-time, upfront) | ₹5,000.00 | ₹900.00 | ₹5,900.00"
+          }
+        }
+      ],
+      "cooling_off_days": {
+        "value": 3,
+        "source": {
+          "doc_kind": "kfs",
+          "page": 1,
+          "quote": "3 days from the date of disbursal (05-09-2026 to 08-09-2026)."
+        }
+      },
+      "grievance_officer": {
+        "name": "Mr. Rajesh K. Kulkarni",
+        "email": "grievance@kuberquickfin.example",
+        "phone": "+91-22-4000-8812",
+        "source": {
+          "doc_kind": "kfs",
+          "page": 2,
+          "quote": "Name: Mr. Rajesh K. Kulkarni (Principal Grievance Redressal Officer) Email: grievance@kuberquickfin.example · Phone: +91-22-4000-8812"
+        }
+      },
+      "nodal_officer": {
+        "name": "Ms. Meera S. Nair",
+        "email": "nodalofficer@kuberquickfin.example",
+        "phone": "+91-22-4000-8899",
+        "source": {
+          "doc_kind": "kfs",
+          "page": 2,
+          "quote": "Name: Ms. Meera S. Nair (Nodal Officer – Customer Protection) Email: nodalofficer@kuberquickfin.example · Phone: +91-22-4000-8899"
+        }
+      }
+    },
+    "statement": {
+      "bank_name": "Sahyadri Co-operative Bank",
+      "account_masked": "XXXXXXXX6514",
+      "disbursal": {
+        "date": "2026-09-05",
+        "amount": 494100.0,
+        "narration": "NEFT/CR/KUBER QUICKFIN NBFC/LOAN DISB",
+        "source": {
+          "doc_kind": "statement",
+          "page": 1,
+          "quote": "05-09-2026 NEFT/CR/KUBER QUICKFIN NBFC/LOAN DISB — ₹4,94,100.00"
+        }
+      },
+      "debits": [
+        {
+          "date": "2026-09-05",
+          "amount": 17700.0,
+          "narration": "ACH/DR/KQF CREDIT SHIELD PREM INCL GST",
+          "category": "loan_fee",
+          "source": {
+            "doc_kind": "statement",
+            "page": 1,
+            "quote": "05-09-2026 ACH/DR/KQF CREDIT SHIELD PREM INCL GST ₹17,700.00"
+          }
+        },
+        {
+          "date": "2026-09-05",
+          "amount": 4720.0,
+          "narration": "ACH/DR/KQF PLATFORM CONV FEE INCL GST",
+          "category": "loan_fee",
+          "source": {
+            "doc_kind": "statement",
+            "page": 1,
+            "quote": "05-09-2026 ACH/DR/KQF PLATFORM CONV FEE INCL GST ₹4,720.00"
+          }
+        },
+        {
+          "date": "2026-09-05",
+          "amount": 4000.0,
+          "narration": "ACH/DR/KQF DOC FEE INCL GST",
+          "category": "loan_fee",
+          "source": {
+            "doc_kind": "statement",
+            "page": 1,
+            "quote": "05-09-2026 ACH/DR/KQF DOC FEE INCL GST ₹4,000.00"
+          }
+        },
+        {
+          "date": "2026-09-05",
+          "amount": 300.0,
+          "narration": "ACH/DR/KQF STAMP DUTY FRANKING CHG",
+          "category": "loan_fee",
+          "source": {
+            "doc_kind": "statement",
+            "page": 1,
+            "quote": "05-09-2026 ACH/DR/KQF STAMP DUTY FRANKING CHG ₹300.00"
+          }
+        },
+        {
+          "date": "2026-10-05",
+          "amount": 17089.0,
+          "narration": "NACH/DR/KUBER QUICKFIN EMI 01",
+          "category": "emi",
+          "source": {
+            "doc_kind": "statement",
+            "page": 2,
+            "quote": "05-10-2026 NACH/DR/KUBER QUICKFIN EMI 01 ₹17,089.00"
+          }
+        },
+        {
+          "date": "2026-11-05",
+          "amount": 17089.0,
+          "narration": "NACH/DR/KUBER QUICKFIN EMI 02",
+          "category": "emi",
+          "source": {
+            "doc_kind": "statement",
+            "page": 2,
+            "quote": "05-11-2026 NACH/DR/KUBER QUICKFIN EMI 02 ₹17,089.00"
+          }
+        },
+        {
+          "date": "2026-12-05",
+          "amount": 17089.0,
+          "narration": "NACH/DR/KUBER QUICKFIN EMI 03",
+          "category": "emi",
+          "source": {
+            "doc_kind": "statement",
+            "page": 2,
+            "quote": "05-12-2026 NACH/DR/KUBER QUICKFIN EMI 03 ₹17,089.00"
+          }
+        }
+      ]
+    },
+    "screenshot": {
+      "app_name": "KuberQuick",
+      "claims": [
+        {
+          "text": "Zero hidden charges ✓",
+          "normalized": "zero_hidden_charges",
+          "source": {
+            "doc_kind": "screenshot",
+            "page": 1,
+            "quote": "Zero hidden charges ✓"
+          }
+        },
+        {
+          "text": "Processing fee: as applicable",
+          "normalized": "processing_fee_unspecified",
+          "source": {
+            "doc_kind": "screenshot",
+            "page": 1,
+            "quote": "Processing fee: as applicable"
+          }
+        }
+      ],
+      "consent_ui": {
+        "checkbox_text": "I agree to T&C, Privacy Policy & Partner Offers",
+        "pre_ticked": true,
+        "separate_fee_consent": false,
+        "source": {
+          "doc_kind": "screenshot",
+          "page": 1,
+          "quote": "I agree to T&C, Privacy Policy & Partner Offers"
+        }
+      }
+    }
+  },
+  "analysis": {
+    "disclosed_apr": 14.84,
+    "true_apr": 18.82,
+    "kfs_recomputed_apr": 14.84,
+    "apr_gap_pp": 3.98,
+    "undisclosed_total": 26720.0,
+    "net_disbursed_disclosed": 494100.0,
+    "net_disbursed_true": 467380.0,
+    "cashflows": [
+      { "t": 0, "date": "2026-09-05", "amount": 467380.0, "label": "Net disbursed after all upfront deductions" },
+      { "t": 1, "date": "2026-10-05", "amount": -17089.0, "label": "EMI 1" },
+      { "t": 2, "date": "2026-11-05", "amount": -17089.0, "label": "EMI 2" },
+      { "t": 3, "date": "2026-12-05", "amount": -17089.0, "label": "EMI 3" },
+      { "t": 4, "date": "2027-01-05", "amount": -17089.0, "label": "EMI 4" },
+      { "t": 5, "date": "2027-02-05", "amount": -17089.0, "label": "EMI 5" },
+      { "t": 6, "date": "2027-03-05", "amount": -17089.0, "label": "EMI 6" },
+      { "t": 7, "date": "2027-04-05", "amount": -17089.0, "label": "EMI 7" },
+      { "t": 8, "date": "2027-05-05", "amount": -17089.0, "label": "EMI 8" },
+      { "t": 9, "date": "2027-06-05", "amount": -17089.0, "label": "EMI 9" },
+      { "t": 10, "date": "2027-07-05", "amount": -17089.0, "label": "EMI 10" },
+      { "t": 11, "date": "2027-08-05", "amount": -17089.0, "label": "EMI 11" },
+      { "t": 12, "date": "2027-09-05", "amount": -17089.0, "label": "EMI 12" },
+      { "t": 13, "date": "2027-10-05", "amount": -17089.0, "label": "EMI 13" },
+      { "t": 14, "date": "2027-11-05", "amount": -17089.0, "label": "EMI 14" },
+      { "t": 15, "date": "2027-12-05", "amount": -17089.0, "label": "EMI 15" },
+      { "t": 16, "date": "2028-01-05", "amount": -17089.0, "label": "EMI 16" },
+      { "t": 17, "date": "2028-02-05", "amount": -17089.0, "label": "EMI 17" },
+      { "t": 18, "date": "2028-03-05", "amount": -17089.0, "label": "EMI 18" },
+      { "t": 19, "date": "2028-04-05", "amount": -17089.0, "label": "EMI 19" },
+      { "t": 20, "date": "2028-05-05", "amount": -17089.0, "label": "EMI 20" },
+      { "t": 21, "date": "2028-06-05", "amount": -17089.0, "label": "EMI 21" },
+      { "t": 22, "date": "2028-07-05", "amount": -17089.0, "label": "EMI 22" },
+      { "t": 23, "date": "2028-08-05", "amount": -17089.0, "label": "EMI 23" },
+      { "t": 24, "date": "2028-09-05", "amount": -17089.0, "label": "EMI 24" },
+      { "t": 25, "date": "2028-10-05", "amount": -17089.0, "label": "EMI 25" },
+      { "t": 26, "date": "2028-11-05", "amount": -17089.0, "label": "EMI 26" },
+      { "t": 27, "date": "2028-12-05", "amount": -17089.0, "label": "EMI 27" },
+      { "t": 28, "date": "2029-01-05", "amount": -17089.0, "label": "EMI 28" },
+      { "t": 29, "date": "2029-02-05", "amount": -17089.0, "label": "EMI 29" },
+      { "t": 30, "date": "2029-03-05", "amount": -17089.0, "label": "EMI 30" },
+      { "t": 31, "date": "2029-04-05", "amount": -17089.0, "label": "EMI 31" },
+      { "t": 32, "date": "2029-05-05", "amount": -17089.0, "label": "EMI 32" },
+      { "t": 33, "date": "2029-06-05", "amount": -17089.0, "label": "EMI 33" },
+      { "t": 34, "date": "2029-07-05", "amount": -17089.0, "label": "EMI 34" },
+      { "t": 35, "date": "2029-08-05", "amount": -17089.0, "label": "EMI 35" },
+      { "t": 36, "date": "2029-09-05", "amount": -17089.0, "label": "EMI 36" }
+    ],
+    "rules_evaluated": {
+      "R1": true,
+      "R2": false,
+      "R3": true,
+      "R4": true,
+      "R5": true,
+      "R6": true,
+      "R7": false
+    },
+    "findings": [
+      {
+        "id": "F-R1-01",
+        "rule_id": "R1",
+        "severity": "high",
+        "title": "Fee not disclosed in the KFS; no explicit consent evidenced — Credit Shield Insurance Premium (₹17,700)",
+        "amount": 17700.0,
+        "evidence": [
+          {
+            "doc_kind": "statement",
+            "page": 1,
+            "quote": "05-09-2026 ACH/DR/KQF CREDIT SHIELD PREM INCL GST ₹17,700.00"
+          }
+        ],
+        "consent_evidence": "No separate consent recorded; checkout shows only a generic T&C checkbox.",
+        "status": "pending"
+      },
+      {
+        "id": "F-R1-02",
+        "rule_id": "R1",
+        "severity": "high",
+        "title": "Fee not disclosed in the KFS; no explicit consent evidenced — Convenience / Platform Fee (₹4,720)",
+        "amount": 4720.0,
+        "evidence": [
+          {
+            "doc_kind": "statement",
+            "page": 1,
+            "quote": "05-09-2026 ACH/DR/KQF PLATFORM CONV FEE INCL GST ₹4,720.00"
+          }
+        ],
+        "consent_evidence": "No separate consent recorded; checkout shows only a generic T&C checkbox.",
+        "status": "pending"
+      },
+      {
+        "id": "F-R1-03",
+        "rule_id": "R1",
+        "severity": "high",
+        "title": "Fee not disclosed in the KFS; no explicit consent evidenced — Documentation Fee (₹4,000)",
+        "amount": 4000.0,
+        "evidence": [
+          {
+            "doc_kind": "statement",
+            "page": 1,
+            "quote": "05-09-2026 ACH/DR/KQF DOC FEE INCL GST ₹4,000.00"
+          }
+        ],
+        "consent_evidence": "No separate consent recorded; checkout shows only a generic T&C checkbox.",
+        "status": "pending"
+      },
+      {
+        "id": "F-R1-04",
+        "rule_id": "R1",
+        "severity": "high",
+        "title": "Fee not disclosed in the KFS; no explicit consent evidenced — Stamp Duty & Franking Excess (₹300)",
+        "amount": 300.0,
+        "evidence": [
+          {
+            "doc_kind": "statement",
+            "page": 1,
+            "quote": "05-09-2026 ACH/DR/KQF STAMP DUTY FRANKING CHG ₹300.00"
+          }
+        ],
+        "consent_evidence": "No separate consent recorded; checkout shows only a generic T&C checkbox.",
+        "status": "pending"
+      },
+      {
+        "id": "F-R3-01",
+        "rule_id": "R3",
+        "severity": "high",
+        "title": "App screenshot claim 'Zero hidden charges ✓' contradicted by ₹26,720 in undisclosed debits (including ₹4,000 Documentation Fee)",
+        "amount": 26720.0,
+        "evidence": [
+          {
+            "doc_kind": "screenshot",
+            "page": 1,
+            "quote": "Zero hidden charges ✓"
+          },
+          {
+            "doc_kind": "statement",
+            "page": 1,
+            "quote": "05-09-2026 ACH/DR/KQF DOC FEE INCL GST ₹4,000.00"
+          }
+        ],
+        "consent_evidence": null,
+        "status": "pending"
+      },
+      {
+        "id": "F-R4-01",
+        "rule_id": "R4",
+        "severity": "high",
+        "title": "True APR (18.82%) exceeds KFS disclosed APR (14.84%) by 3.98 percentage points (> 0.50 pp threshold)",
+        "amount": null,
+        "evidence": [
+          {
+            "doc_kind": "kfs",
+            "page": 1,
+            "quote": "14.84% (computed on net disbursed amount, monthly IRR × 12)"
+          }
+        ],
+        "consent_evidence": null,
+        "status": "pending"
+      },
+      {
+        "id": "F-R5-01",
+        "rule_id": "R5",
+        "severity": "medium",
+        "title": "Net cash retained on disbursal date (₹4,67,380) differs from principal minus disclosed fees (₹4,94,100) by ₹26,720",
+        "amount": 26720.0,
+        "evidence": [
+          {
+            "doc_kind": "statement",
+            "page": 1,
+            "quote": "05-09-2026 NEFT/CR/KUBER QUICKFIN NBFC/LOAN DISB — ₹4,94,100.00"
+          }
+        ],
+        "consent_evidence": null,
+        "status": "pending"
+      },
+      {
+        "id": "F-R6-01",
+        "rule_id": "R6",
+        "severity": "medium",
+        "title": "Undisclosed fees totalling ₹26,720 debited on 2026-09-05 inside the 3-day cooling-off period (2026-09-05 to 2026-09-08)",
+        "amount": 26720.0,
+        "evidence": [
+          {
+            "doc_kind": "kfs",
+            "page": 1,
+            "quote": "3 days from the date of disbursal (05-09-2026 to 08-09-2026)."
+          },
+          {
+            "doc_kind": "statement",
+            "page": 1,
+            "quote": "05-09-2026 ACH/DR/KQF CREDIT SHIELD PREM INCL GST ₹17,700.00"
+          }
+        ],
+        "consent_evidence": null,
+        "status": "pending"
+      }
+    ],
+    "tool_calls": [
+      {
+        "id": "tc-compute-apr-01",
+        "name": "compute_apr",
+        "args": {
+          "principal": 500000.0,
+          "upfront_deductions": [
+            { "name": "Processing Fee", "amount": 5900.0 },
+            { "name": "Credit Shield Insurance Premium", "amount": 17700.0 },
+            { "name": "Convenience / Platform Fee", "amount": 4720.0 },
+            { "name": "Documentation Fee", "amount": 4000.0 },
+            { "name": "Stamp Duty & Franking Excess", "amount": 300.0 }
+          ],
+          "emi": 17089.0,
+          "tenure_months": 36,
+          "first_emi_date": "2026-10-05",
+          "disbursal_date": "2026-09-05"
+        },
+        "result": {
+          "apr_pct": 18.82,
+          "monthly_irr": 0.015680559648,
+          "net_disbursed": 467380.0
+        },
+        "engine_value": 18.82,
+        "match": true
+      }
+    ]
+  }
+}
