@@ -26,15 +26,14 @@ A single Cloud Run service hosts the FastAPI backend and serves the built React 
 
 ```mermaid
 flowchart LR
-    U["Borrower Browser\nReact + Vite + Tailwind + shadcn/ui"] -->|HTTPS / REST| API["FastAPI Backend\nCloud Run (port 8080)"]
-    API -->|Multimodal Extraction\n& Drafting| G["Gemini API\n(configurable model IDs)"]
+    U["Borrower Browser\nReact + Vite + Tailwind + shadcn/ui"] -->|HTTPS / REST| API["FastAPI Backend\nCloud Run (port 8080, --max-instances=1)"]
+    API -->|Extraction (demo fallback by default;\nlive Gemini unverified)| G["Gemini API\n(configurable model IDs)"]
     G <-->|compute_apr tool call| ENG["Deterministic Python\nAPR & Rule Engine"]
     API --> ENG
-    API -->|Production| FS["Cloud Firestore\n(case state & audit trail)"]
-    API -->|Production| GCS["Private GCS Bucket\n(uploaded docs, signed URLs)"]
-    API -.->|Dev Fallback\n(explicitly badged)| MEM["In-Memory Store\n+ data/synthetic/"]
-    SM["Secret Manager"] --> API
-    API --> LOG["Cloud Logging\n(PII-redacted)"]
+    API -->|Default\n(STORAGE_MODE=memory)| MEM["In-Memory Store\n+ data/synthetic/"]
+    API -.->|Optional / Unverified\n(QA-01, QA-02)| FS["Cloud Firestore & GCS\n(not tested in this repo)"]
+    SM["Secret Manager"] -.-> API
+    API --> LOG["App Logging\n(PII-redacted)"]
 ```
 
 See [ARCHITECTURE.md](docs/ARCHITECTURE.md), [DATA_MODEL.md](docs/DATA_MODEL.md), and [API_SPECIFICATION.md](docs/API_SPECIFICATION.md) for full details.
@@ -46,25 +45,25 @@ See [ARCHITECTURE.md](docs/ARCHITECTURE.md), [DATA_MODEL.md](docs/DATA_MODEL.md)
 | Layer | Technology |
 | --- | --- |
 | **Frontend** | React, Vite, TypeScript, Tailwind CSS, shadcn/ui |
-| **Backend** | Python 3.12+ (container runtime), FastAPI, Pydantic |
-| **AI / Extraction & Drafting** | Google Gemini API (configurable model IDs, function calling) |
+| **Backend** | Python 3.12+ (`python:3.12-slim` container; local suite verified on Python 3.11.9), FastAPI, Pydantic |
+| **AI / Extraction & Drafting** | Google Gemini API (configurable model IDs; unit-tested with fakes, live calls not verified in this repo). Served drafter (`generate_draft`) is template-based. |
 | **Financial & Rule Engine** | Deterministic Python (IRR solver, fee reconciliation, RB-IOS checks) |
-| **Production Storage** | Google Cloud Firestore + Private Google Cloud Storage (GCS) |
-| **Dev / Demo Fallback** | In-memory store + `data/synthetic/` fixtures (explicitly badged) |
-| **Deployment & Secrets** | Google Cloud Run, Docker (multi-stage), Secret Manager, Cloud Logging |
+| **Storage (default)** | In-memory store (`STORAGE_MODE=memory`, single-instance only) + `data/synthetic/` fixtures (explicitly badged). Firestore/GCS adapter exists in `store.py` but is untested (`QA-01`, `QA-02`). |
+| **Dev / Demo Fallback** | Cached synthetic extraction (`demo_fallback`) when Gemini is unconfigured |
+| **Deployment & Secrets** | Google Cloud Run (single-container target), Docker (multi-stage), Secret Manager (not verified in this audit) |
 
 ---
 
-## Implemented Features (Phases 1–6A.1)
+## Implemented Features
 
-- **FastAPI Backend + React/Vite/Tailwind Frontend:** Single deployable service serving the compiled SPA (`frontend/dist`) and frozen 10-endpoint REST API.
-- **Deterministic APR Engine (`ADR-004`):** Pure Python IRR solver on net disbursed amount with monthly cash flows (`tol=1e-10`, no XIRR toggle). Effective annualisation `((1 + r_m)^12 - 1) * 100` is primary; nominal `12 * r_m * 100` is displayed separately and explicitly labelled **"nominal"**.
+- **FastAPI Backend + React/Vite/Tailwind Frontend:** Single deployable service serving the compiled SPA (`frontend/dist` when built) and a **13-endpoint REST API**.
+- **Deterministic APR Engine (`ADR-004`):** Pure Python IRR solver on net disbursed amount with monthly cash flows (`tol=1e-10`, no XIRR toggle). Effective annualisation `((1 + r_m)^12 - 1) * 100` is primary in the engine; nominal `12 * r_m * 100` is displayed separately and explicitly labelled **"nominal"**.
 - **Rule Engine (`R1–R7`):** Deterministic discrepancy checks covering APR mismatch, upfront/undisclosed deductions, marketing-claim mismatch, and cooling-off / KFS disclosures.
-- **Gemini Extraction & `compute_apr` Tool Round-Trip:** Multimodal extraction (`extract.py`) with strict `SourceRef` provenance, prompt-injection framing, and genuine `compute_apr` function calling (`ai/function_calling.py`). When live Gemini is unavailable or unconfigured, a visibly badged `demo_fallback` mode keeps the workflow testable.
-- **5-Condition HTTP `403` Approval Gate (`ADR-007`):** `POST /api/cases/{id}/draft` enforces `403 Forbidden` (`APPROVAL_REQUIRED`) for zero approved findings, cross-case finding IDs, rejected/superseded/stale findings, outdated `analysis_version` approvals, or unapproved/unknown findings.
+- **Extraction & `compute_apr` Tool Round-Trip:** Multimodal extraction (`extract.py`) with `SourceRef` provenance, prompt-injection framing, and `compute_apr` function calling (`ai/function_calling.py`). Unit-tested with fakes; live Gemini extraction/drafting is not verified in this repo. When Gemini is unconfigured, a visibly badged `demo_fallback` mode keeps the workflow testable.
+- **5-Condition HTTP `403` Approval Gate (`ADR-007`):** `POST /api/cases/{case_id}/draft` enforces `403 Forbidden` (`APPROVAL_REQUIRED`) for zero approved findings, cross-case finding IDs, rejected/superseded/stale findings, outdated `analysis_version` approvals, or unapproved/unknown findings. Served drafting (`CaseService -> generate_draft`) is template-based; the unserved `draft_letters` helper is unit-tested separately.
 - **RB-IOS 2026 Eligibility (Separate from `draft_mode`):** Deterministic eligibility evaluation (`eligibility.py`) keeps `eligibility_status` strictly separate from `draft_mode`.
-- **Document Exports:** Complaint letters export as **PDF** (`documents/pdf_export.py`, ReportLab) and **DOCX** (`documents/docx_export.py`, `python-docx`).
-- **Fail-Closed Hash-Chained Audit Log:** `audit.py` records SHA-256 hash-chained audit events for extraction, analysis, approvals, and drafting.
+- **Document Exports:** Complaint letters export as **PDF** (`documents/pdf_export.py`, ReportLab — lazy-imported) and **DOCX** (`documents/docx_export.py`, `python-docx`).
+- **Fail-Closed Hash-Chained Audit Log & Endpoint:** `audit.py` records SHA-256 hash-chained audit events for extraction, analysis, approvals, and drafting, exposed and verified via `GET /api/cases/{case_id}/audit`.
 - **Session Auth & Upload Security:** CSPRNG bearer/cookie session tokens stored as SHA-256 hashes with expiry/revocation (`security/auth.py`), upload size/MIME/magic-byte checks (`document_security.py`), and PII redaction (`security/redaction.py`, `mask.py`).
 
 ---
@@ -73,10 +72,10 @@ See [ARCHITECTURE.md](docs/ARCHITECTURE.md), [DATA_MODEL.md](docs/DATA_MODEL.md)
 
 ### Prerequisites
 
-- Python 3.12+ (container runtime uses `python:3.12-slim`)
+- Python 3.12+ (`backend/pyproject.toml` declares `requires-python = ">=3.12"`, and `Dockerfile` uses `python:3.12-slim`; the local `.venv` in this audit ran `Python 3.11.9`)
 - Node.js 20+ / 22+ and npm (Docker build stage uses `node:22-alpine`)
-- Docker Desktop (verified locally with Docker `29.9.2`)
-- Optional: `gcloud` CLI (required only for Gate C Cloud Run deployment; not currently installed on the local audit host)
+- Docker Desktop (not run in this audit)
+- Optional: `gcloud` CLI (required only for Cloud Run deployment; not run in this audit)
 
 ### Environment Setup
 
@@ -92,30 +91,39 @@ See [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md) for the compl
 ### Running Locally
 
 ```bash
-# Backend (from workspace root)
+# Backend (from workspace root — not run in this audit)
 python -m venv .venv
 source .venv/bin/activate   # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r backend/requirements.txt
 uvicorn app.main:app --app-dir backend --port 8080
 
-# Frontend (separate terminal)
+# Frontend (separate terminal — not run in this audit)
 cd frontend
 npm ci
 npm run dev
 ```
 
-### Running Tests
+### Running Tests & Lint
 
 ```powershell
-# Backend test suite (PowerShell)
-$env:PYTHONPATH="backend"; python -m pytest backend/tests -q
+# Backend test suite (PowerShell, run from backend/ — verified: 337 passed, 2 skipped, 1 xfailed)
+cd backend
+..\.venv\Scripts\pytest.exe -rs
 
-# Frontend typecheck & production build
+# Backend lint (PowerShell, run from backend/ — verified: All checks passed!)
+cd backend
+..\.venv\Scripts\ruff.exe check .
+# Note: running `ruff check backend` from the repo root reports 21 false I001 findings
+# because `app` is not classified as first-party when ruff runs outside backend/.
+
+# Frontend production build (not run in this audit: frontend/node_modules not installed on this host)
 cd frontend
 npm run build
 ```
 
-### Docker Build & Run (Local Container Verification)
+> Do not pass an extra `-q` to `pytest` — `backend/pyproject.toml` already sets `addopts = "-q"`, and a second `-q` hides the summary line.
+
+### Docker Build & Run (Local Container Verification — not run in this audit)
 
 ```bash
 # Build image (matches Dockerfile multi-stage build)
@@ -166,22 +174,27 @@ See [GEMINI_INTEGRATION.md](docs/GEMINI_INTEGRATION.md) and `backend/app/prompts
 
 ---
 
-## Frozen API Contract
+## API Endpoints
 
-All 10 endpoints are frozen in [API_SPECIFICATION.md](docs/API_SPECIFICATION.md):
+`backend/app/main.py` serves **13 `/api/*` endpoints** (the original 10 plus draft download, session revocation, and audit chain verification):
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `POST` | `/api/cases` | Create a new borrower case session |
-| `POST` | `/api/cases/{id}/documents` | Upload KFS, bank statement, or screenshot |
-| `POST` | `/api/cases/{id}/extract` | Run multimodal Gemini extraction |
-| `PATCH` | `/api/cases/{id}/extraction` | Save borrower corrections to extracted fields |
-| `POST` | `/api/cases/{id}/analyze` | Run deterministic APR calculation & R1–R7 findings |
-| `POST` | `/api/cases/{id}/approvals` | Record explicit borrower approval decisions |
-| `POST` | `/api/cases/{id}/draft` | Generate grievance/RB-IOS draft (`403` if unapproved) |
-| `GET` | `/api/cases/{id}` | Retrieve full case state, findings, and audit drawer |
-| `POST` | `/api/sample` | Load synthetic **Case A** demo fixtures |
-| `GET` | `/api/health` | Service liveness & config mode health check |
+| Method | Endpoint | Purpose | Auth | Rate-Limit Tier |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/health` | Service liveness & config mode health check | Public | None |
+| `POST` | `/api/cases` | Create a new borrower case session | Issues cookie + `session_token` | `general` |
+| `POST` | `/api/sample` | Load synthetic **Case A** demo fixtures | Issues cookie + `session_token` | `sample` |
+| `GET` | `/api/cases/{case_id}` | Retrieve full case state, findings, and audit events | Session (`authenticate_case_owner`) | None |
+| `POST` | `/api/cases/{case_id}/documents` | Upload KFS, bank statement, or screenshot | Session (`authenticate_case_owner`) | `upload` |
+| `POST` | `/api/cases/{case_id}/extract` | Run extraction (Gemini or demo fallback) | Session (`authenticate_case_owner`) | `ai` |
+| `PATCH` | `/api/cases/{case_id}/extraction` | Save borrower corrections (invalidates stale analysis/approvals) | Session (`authenticate_case_owner`) | None |
+| `POST` | `/api/cases/{case_id}/analyze` | Run deterministic APR calculation & R1–R7 findings | Session (`authenticate_case_owner`) | `ai` |
+| `POST` | `/api/cases/{case_id}/approvals` | Record explicit borrower approval decisions | Session (`authenticate_case_owner`) | None |
+| `POST` | `/api/cases/{case_id}/draft` | Generate bank grievance or RB-IOS draft (`403` if unapproved) | Session (`authenticate_case_owner`) | `ai` |
+| `GET` | `/api/cases/{case_id}/drafts/{draft_id}/download` | Export approved draft as PDF or DOCX | Session (`authenticate_case_owner`) | None |
+| `POST` | `/api/cases/{case_id}/auth/revoke` | Revoke current case session token | Session (`authenticate_case_owner`) | None |
+| `GET` | `/api/cases/{case_id}/audit` | Retrieve audit events & SHA-256 hash-chain verification | Session (`authenticate_case_owner`) | None |
+
+See [API_SPECIFICATION.md](docs/API_SPECIFICATION.md) for original request/response specs (note: that doc still reflects the earlier 10-endpoint count).
 
 ---
 
@@ -222,7 +235,7 @@ Regulatory guidance and maintainability checks are documented in:
 - **Case-level access control:** Session-scoped tokens prevent cross-case reads/writes (IDOR mitigation).
 - **Backend approval gate:** `POST /api/cases/{id}/draft` enforces `403 Forbidden` unless findings are explicitly approved.
 - **Upload validation:** File size (`MAX_UPLOAD_MB`), MIME type, and magic-byte verification.
-- **Private storage:** Production documents live in a private GCS bucket accessed via short-lived signed URLs.
+- **Storage:** Active default is `STORAGE_MODE=memory` (per-instance, non-persistent). Private GCS bucket support in `FirestoreGcsCaseStore` is unverified (`QA-01`, `QA-02`).
 - **Redaction:** PII and financial identifiers are redacted from application logs.
 - **Prompt-injection defense:** Uploaded files are treated strictly as untrusted data.
 
@@ -236,24 +249,37 @@ See [SECURITY.md](docs/SECURITY.md) for the complete threat model and residual l
 | --- | --- |
 | **Container** | Multi-stage [`Dockerfile`](Dockerfile) (Node build -> Python slim non-root runtime) |
 | **Port** | `$PORT` (default `8080`) |
-| **Min instances** | `1` |
+| **Min instances** | `1` (demo) / `0` (idle) |
+| **Max instances** | `1` *(required while `STORAGE_MODE=memory`)* |
 | **CPU / Memory** | `2 vCPU` / `1 GiB` |
 | **Request timeout** | `120s` |
 | **Healthcheck** | `GET /api/health` |
 
-Full `gcloud run deploy` commands, Secret Manager wiring, Firestore/GCS setup, and IAM least-privilege checklists are in [DEPLOYMENT.md](docs/DEPLOYMENT.md).
+> **Scaling warning:** `STORAGE_MODE` defaults to `memory`. Deploying with `--max-instances > 1` while using `memory` causes per-instance session/case loss (`401`/`403`/`404`). Do **not** use `docs/DEPLOYMENT.md`'s `STORAGE_MODE=gcp` + `--max-instances=5` flags until `QA-01` and `QA-02` are resolved.
+
+Full `gcloud run deploy` notes, Secret Manager wiring, and IAM checklists are in [DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ---
 
-## Testing & Release Gates
+## Feature & Verification Status
 
-True-To-Cost separates verification into three independent release gates (see ADR-011 in [DECISION_LOG.md](docs/DECISION_LOG.md) and [DEPLOYMENT.md](docs/DEPLOYMENT.md)):
+Backend suite run from `backend/` on `Python 3.11.9`: `337 passed, 2 skipped, 1 xfailed`. Lint run from `backend/`: `ruff check .` → `All checks passed!`.
 
-| Gate | Scope | Current Status |
+| Feature | Status | Evidence |
 | --- | --- | --- |
-| **Gate A — Local Verification** | Unit & integration tests (`$env:PYTHONPATH="backend"; python -m pytest backend/tests -q`), effective APR solver (`tol=1e-10`), `R1–R7` rules, 5-condition HTTP `403` approval gate, upload magic-byte checks, and frontend build (`npm run build`). | **Verified** |
-| **Gate B — Container Verification** | Multi-stage Docker build (`true-to-cost:phase9`), non-root `appuser` (UID `10001`), `GET /api/health` healthcheck, `POST /api/sample` with bundled `data/synthetic/`, and static `frontend/dist` served on `$PORT`. | **Verified via Docker `29.9.2`** |
-| **Gate C — Live Cloud & Live Gemini Verification** | Deployed Cloud Run revision, Secret Manager wiring, Firestore/GCS private bucket access, and live Gemini API round-trip against `GEMINI_API_KEY`. | **NOT VERIFIED** (requires `gcloud` CLI, GCP project, and `GEMINI_API_KEY`) |
+| APR & 30/90-day date engine | Verified by tests | `test_apr.py`, `test_cashflows.py`, `test_dates.py` |
+| Rules `R1–R7` | Verified by tests | `test_rules.py`, `test_analysis.py` |
+| Approval gate on served app (`app.main`) | Verified by tests | `test_app_gate_e2e.py`, `test_api_integration.py`, `test_approval_gate.py` |
+| Hash-chained audit log & `GET /api/cases/{case_id}/audit` | Verified by tests | `test_app_gate_e2e.py`, `test_approvals.py` |
+| PII masking | Verified by tests | `test_mask.py`, `test_draft.py`, `test_explain.py` |
+| PDF / DOCX export | Verified by tests | `test_drafting.py`, `test_api_integration.py` |
+| Cached / demo fallback (`demo_fallback`) | Verified by tests | `test_api_integration.py`, `test_app_gate_e2e.py`, `test_extraction.py` |
+| Live Gemini extraction | Unverified | Live Gemini extraction/drafting: not verified in this repo (`test_extract_golden.py` skipped) |
+| Gemini-written letters | Unverified | Live Gemini extraction/drafting: not verified in this repo (`test_draft_live.py` skipped; `draft_letters` is not served by `app.main`) |
+| Storage modes | Partial | `memory` verified by tests; `LocalJsonCaseStore` session lookup warning tested (`test_store.py`); `gcp` / `firestore_gcs` unverified (0 tests, open `QA-01`/`QA-02`) |
+| Cloud Run deployment | Unverified | Not deployed in this audit |
+| Frontend build (`npm run build`) | Unverified | Not run in this audit (`frontend/node_modules` missing on this host) |
+| Document AI / ADK / Firebase Auth | Stretch, not built | Zero references in `backend/app/` or `frontend/src/` |
 
 ---
 
@@ -268,8 +294,12 @@ True-To-Cost separates verification into three independent release gates (see AD
 
 ## Known Limitations
 
-- **Live Cloud & Live Gemini not yet verified:** `gcloud` CLI is not installed, no GCP project/billing is configured, and `GEMINI_API_KEY` is not set in the local environment (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md)).
-- **GCP persistence extras:** `google-cloud-firestore` and `google-cloud-storage` are declared in `backend/pyproject.toml` under `[gcp]` (not base `backend/requirements.txt`). Cloud Firestore/GCS runtime wiring in `store.py` (`get_store()`) is deferred to Phase 8.
-- **APR convention scope:** Primary RBI-compliant effective annualisation (`((1 + r_m)^12 - 1) * 100`, tol `1e-10`) is fixed by design, with nominal `12 * r_m * 100` displayed separately and explicitly labelled **"nominal"** only; irregular cash-flow XIRR is intentionally excluded.
-- **Not a legal filing service:** Generated drafts require borrower review and manual submission through official lender or RBI Ombudsman portals.
-- **In-memory fallback:** Dev/demo mode (`STORAGE_MODE=memory`) does not persist across container restarts and is not intended for real borrower documents.
+- **Served draft is template-based and headlines effective APR:** `app.main` → `CaseService` → `generate_draft` produces template drafts that headline effective APR (`15.89%` → `20.53%`) with nominal `18.82%` shown as comparison only. The product headline is nominal `14.84%` → `18.82%` (tracked by a strict `xfail` test in `backend/tests/test_app_gate_e2e.py`). The Gemini-capable `draft_letters` helper is **not** served by `app.main`.
+- **Default `STORAGE_MODE=memory` is single-instance only:** Cases and sessions live in process memory (`app.config` emits a startup warning in production), so Cloud Run must run with `--max-instances=1`. `gcp` / `firestore_gcs` modes are **untested** and have open audit blockers `QA-01` (missing GCP SDK dependencies in the runtime image) and `QA-02` (`sessions_index` read-without-write in `FirestoreGcsCaseStore`) — do not recommend or use them until resolved.
+- **Live Gemini extraction/drafting: not verified in this repo.** `GEMINI_API_KEY` and model env vars are unset in this audit, so both live tests skip.
+- **No live bank or RBI portal access; synthetic documents only:** Sample artifacts under `data/synthetic/` are fictional and stamped `SYNTHETIC — FOR DEMO`.
+- **Not legal advice / no refund promise:** Prepared with True-To-Cost. Not legal advice. No refund is promised. Generated drafts require borrower review and manual submission through official lender or RBI Ombudsman portals.
+- **Unchecked regulatory reference wording:** The `"Reference:"` sentence in generated letters has not been checked against RBI's current directions.
+- **Untested defensive checks (reported, not fixed):** The upload active-content tuple check in `document_security.py` (HTML/script/SVG/PHP prefixes) has no test that fails when it is disabled (the magic-byte check masks it), and the `tenure_months` mismatch branch in `function_calling.py` is not asserted by a test.
+- **Python version mismatch:** Local `.venv` ran `Python 3.11.9` while `backend/pyproject.toml` declares `requires-python = ">=3.12"` and `Dockerfile` uses `python:3.12-slim`.
+- **APR convention scope:** Effective annualisation (`((1 + r_m)^12 - 1) * 100`, tol `1e-10`) and nominal `12 * r_m * 100` are computed deterministically; irregular cash-flow XIRR is intentionally excluded.
