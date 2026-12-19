@@ -58,7 +58,7 @@ export function StatCard({
       <div className="flex items-start justify-between gap-2">
         {icon ? (
           <div
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-transform duration-200 group-hover:scale-105 ${
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-all duration-300 group-hover:-translate-y-0.5 group-hover:scale-105 group-hover:shadow-card-hover ${
               isHero
                 ? 'border-teal-300/40 bg-teal-400/15 text-teal-300'
                 : isGold || isHighlight
