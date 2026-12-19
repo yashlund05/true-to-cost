@@ -7,13 +7,24 @@ from pathlib import Path
 
 import pytest
 
-from backend.app.rules import compute_total_undisclosed_charges, evaluate_rules
+from backend.app.engine.apr import calculate_apr
+from backend.app.engine.cashflows import build_cash_flows
+from backend.app.rules import (
+    compute_total_undisclosed_charges,
+    evaluate_rules,
+    evaluate_rules_from_parts,
+    normalize_fee_name,
+)
 from backend.app.schemas import (
+    KFS,
+    Analysis,
     ConsentStatus,
     DocumentType,
+    DraftMode,
+    EligibilityDecision,
+    EligibilityStatus,
     Extraction,
     FeeItem,
-    KFS,
     MarketingClaim,
     Screenshot,
     SourceRef,
@@ -129,13 +140,28 @@ def test_case_a_dynamic_undisclosed_total_and_rules() -> None:
         assert f.approved is False
         assert f.analysis_version == 1
         assert f.case_id == "case_a"
+        assert "fee not disclosed in the kfs; no explicit consent evidenced." in f.summary.lower()
         assert "not proof that consent was never obtained" in f.summary.lower()
         assert len(f.source_refs) >= 1
 
     r4 = next(f for f in findings if f.rule_id == "R4")
     assert "20.53%" in r4.summary
     assert "15.89%" in r4.summary
+    assert "18.82%" in r4.summary
+    assert "14.84%" in r4.summary
     assert "nominal" in r4.summary.lower()
+
+
+def test_deterministic_ordering_and_stable_ids() -> None:
+    extraction = _load_case_a_extraction()
+    first = evaluate_rules(case_id="case_a", extraction=extraction, analysis_version=1)
+    second = evaluate_rules(case_id="case_a", extraction=extraction, analysis_version=1)
+
+    assert [f.finding_id for f in first] == [f.finding_id for f in second]
+    assert [f.rule_id for f in first] == sorted(f.rule_id for f in first)
+
+    r1_amounts = [f.amount_impact_inr for f in first if f.rule_id == "R1"]
+    assert r1_amounts == [11800.0, 6420.0, 4000.0, 2500.0, 2000.0]
 
 
 def test_r2_overcharge_detected_when_debit_exceeds_kfs_fee() -> None:
@@ -165,6 +191,57 @@ def test_r2_overcharge_detected_when_debit_exceeds_kfs_fee() -> None:
     assert len(r2) == 1
     assert r2[0].amount_impact_inr == pytest.approx(1500.0)
     assert compute_total_undisclosed_charges(findings) == pytest.approx(1500.0)
+
+
+def test_disclosed_fee_charged_exact_amount_not_flagged() -> None:
+    extraction = Extraction(
+        kfs=KFS(
+            principal_amount_inr=100000,
+            net_disbursed_amount_inr=98000,
+            upfront_fees=[FeeItem(label="Processing Fee", amount_inr=2000.0)],
+            grievance_officer="Officer Name (gro@example.invalid)",
+        ),
+        statement=Statement(
+            disbursal_date="2026-11-01",
+            disbursal_amount_inr=98000,
+            transactions=[
+                StatementTransaction(
+                    tx_date="2026-11-10",
+                    description="NACH DR / PROCESSING-FEE!",
+                    debit_inr=2000.0,
+                    category="fee",
+                )
+            ],
+        ),
+    )
+    findings = evaluate_rules(case_id="case_exact", extraction=extraction)
+    assert findings == []
+
+
+def test_disclosed_fee_charged_slightly_above_triggers_only_r2() -> None:
+    extraction = Extraction(
+        kfs=KFS(
+            principal_amount_inr=100000,
+            net_disbursed_amount_inr=98000,
+            upfront_fees=[FeeItem(label="Processing Fee", amount_inr=2000.0)],
+            grievance_officer="Officer Name (gro@example.invalid)",
+        ),
+        statement=Statement(
+            disbursal_date="2026-11-01",
+            disbursal_amount_inr=98000,
+            transactions=[
+                StatementTransaction(
+                    tx_date="2026-11-10",
+                    description="NACH DR PROCESSING FEE",
+                    debit_inr=2000.50,
+                    category="fee",
+                )
+            ],
+        ),
+    )
+    findings = evaluate_rules(case_id="case_slight_over", extraction=extraction)
+    assert [f.rule_id for f in findings] == ["R2"]
+    assert findings[0].amount_impact_inr == pytest.approx(0.50)
 
 
 def test_r5_net_disbursal_mismatch() -> None:
@@ -234,3 +311,149 @@ def test_clean_case_triggers_zero_findings() -> None:
     )
     findings = evaluate_rules(case_id="case_clean", extraction=extraction)
     assert findings == []
+
+
+def test_refund_and_gst_on_disclosed_fee_not_flagged() -> None:
+    extraction = Extraction(
+        kfs=KFS(
+            principal_amount_inr=100000,
+            net_disbursed_amount_inr=98000,
+            upfront_fees=[FeeItem(label="Processing Fee", amount_inr=2000.0)],
+            grievance_officer="GRO Desk (gro@bank.invalid)",
+        ),
+        statement=Statement(
+            disbursal_date="2026-11-01",
+            disbursal_amount_inr=98000,
+            transactions=[
+                StatementTransaction(
+                    tx_date="2026-11-10",
+                    description="GST ON PROCESSING FEE",
+                    debit_inr=360.0,
+                    category="fee",
+                ),
+                StatementTransaction(
+                    tx_date="2026-11-11",
+                    description="FEE REFUND REVERSAL",
+                    debit_inr=0.0,
+                    credit_inr=500.0,
+                    category="refund",
+                ),
+                StatementTransaction(
+                    tx_date="2026-11-12",
+                    description="PROCESSING FEE REVERSAL",
+                    debit_inr=500.0,
+                    credit_inr=500.0,
+                ),
+            ],
+        ),
+    )
+    findings = evaluate_rules(case_id="case_gst_refund", extraction=extraction)
+    assert findings == []
+
+
+def test_inflated_gst_line_above_28_pct_is_flagged() -> None:
+    extraction = Extraction(
+        kfs=KFS(
+            principal_amount_inr=100000,
+            net_disbursed_amount_inr=98000,
+            upfront_fees=[FeeItem(label="Processing Fee", amount_inr=2000.0)],
+            grievance_officer="GRO Desk (gro@bank.invalid)",
+        ),
+        statement=Statement(
+            disbursal_date="2026-11-01",
+            disbursal_amount_inr=98000,
+            transactions=[
+                StatementTransaction(
+                    tx_date="2026-11-10",
+                    description="GST ON PROCESSING FEE",
+                    debit_inr=900.0,  # 45% of 2000 (> 28% max Indian GST slab)
+                    category="fee",
+                ),
+            ],
+        ),
+    )
+    findings = evaluate_rules(case_id="case_inflated_gst", extraction=extraction)
+    assert len(findings) == 1
+    assert findings[0].rule_id == "R1"
+    assert findings[0].amount_impact_inr == pytest.approx(900.0)
+
+
+def test_missing_null_fields_no_crash_and_no_finding_when_gro_present() -> None:
+    extraction = Extraction(
+        kfs=KFS(grievance_officer="GRO Desk"),
+        statement=Statement(),
+        screenshot=Screenshot(),
+    )
+    findings = evaluate_rules(case_id="case_nulls", extraction=extraction)
+    assert findings == []
+
+
+def test_false_negative_different_fee_naming_documented() -> None:
+    """Documents deterministic normalization behavior (no fuzzy matching).
+
+    KFS discloses 'Documentation fee' while statement charges 'DOC CHARGES' —
+    because 'doc charges' is neither the normalized label nor a listed exact
+    keyword, it is treated as unmatched (R1) rather than fuzzy-matched.
+    """
+    assert normalize_fee_name("Documentation Fee (Incl. GST)!") == "documentation fee incl gst"
+    extraction = Extraction(
+        kfs=KFS(
+            principal_amount_inr=100000,
+            net_disbursed_amount_inr=98000,
+            upfront_fees=[FeeItem(label="Documentation fee", amount_inr=2000.0)],
+            grievance_officer="GRO Desk",
+        ),
+        statement=Statement(
+            disbursal_date="2026-11-01",
+            disbursal_amount_inr=98000,
+            transactions=[
+                StatementTransaction(
+                    tx_date="2026-11-10",
+                    description="NACH DR DOC CHARGES",
+                    debit_inr=2000.0,
+                    category="fee",
+                )
+            ],
+        ),
+    )
+    findings = evaluate_rules(case_id="case_fn_doc", extraction=extraction)
+    assert [f.rule_id for f in findings] == ["R1"]
+
+
+def test_evaluate_rules_from_parts_reads_analysis_without_recomputing() -> None:
+    extraction = _load_case_a_extraction()
+    flows = build_cash_flows(467280.0, 17086.0, 36)
+    apr_res = calculate_apr(flows)
+    analysis = Analysis(
+        analysis_version=2,
+        extraction_version=1,
+        disclosed_apr_pct=14.84,
+        disclosed_apr_effective_pct=15.89,
+        disclosed_apr_nominal_pct=14.84,
+        apr_effective_pct=round(apr_res.apr_effective_pct, 2),
+        apr_nominal_pct=round(apr_res.apr_nominal_pct, 2),
+        monthly_irr=apr_res.monthly_irr,
+        net_disbursed_inr=467280.0,
+        total_undisclosed_charges_inr=26720.0,
+        cash_flows_inr=flows,
+        solver_converged=True,
+        solver_iterations=apr_res.iterations,
+        eligibility=EligibilityDecision(
+            eligibility_status=EligibilityStatus.NOT_YET_ELIGIBLE,
+            draft_mode=DraftMode.PRELIMINARY_DRAFT,
+            reason="RE not approached yet.",
+            rule_applied="RULE_01",
+        ),
+    )
+    findings = evaluate_rules_from_parts(
+        extraction.kfs,
+        extraction.statement,
+        extraction.screenshot,
+        analysis,
+        case_id="case_parts",
+        analysis_version=2,
+    )
+    r4 = next(f for f in findings if f.rule_id == "R4")
+    assert "20.53%" in r4.summary
+    assert "15.89%" in r4.summary
+    assert r4.analysis_version == 2
