@@ -1,0 +1,33 @@
+{
+  "name": "RBI KFS Illustrative APR Example (Annex B / Annex C)",
+  "source": "Reserve Bank of India Circular RBI/2024-25/18 (DOR.STR.REC.13/13.03.00/2024-25), 'Key Facts Statement (KFS) for Loans & Advances', dated April 15, 2024, Annex B (Illustration for computation of APR for Retail and MSME loans) and Annex C (Illustrative Repayment Schedule).",
+  "confidence": "high",
+  "ambiguity_notes": "All primary parameters (principal 20,000, tenure 24 months, 15% p.a. fixed reducing balance, 240 processing fee to RE + 160 third-party insurance routed through RE = 400 upfront fees, net disbursed 19,600, published APR 17.07%) are directly from RBI Annex B. Minor rounding nuance: Annex B displays a rounded EMI of INR 970 and total interest of INR 3,274 (total repaid INR 23,274), whereas RBI's Excel IRR() formula uses the unrounded monthly PMT of INR 969.732961, which gives monthly IRR * 12 = 17.070553% -> 17.07%. Using level rounded INR 970 for all 24 months yields 17.0989% (17.10%); using 23 * 970 + 964 = 23,274 yields 17.0764% (17.08%).",
+  "currency": "INR",
+  "principal": 20000,
+  "tenure_months": 24,
+  "nominal_rate_pa": 15.0,
+  "interest_type": "Fixed (Reducing Balance)",
+  "emi_displayed_rounded": 970,
+  "emi_exact": 969.732960939023,
+  "fees": [
+    {
+      "name": "Processing Fee (Payable to Regulated Entity)",
+      "amount": 240,
+      "payable_to": "RE"
+    },
+    {
+      "name": "Insurance Charges (Payable to third-party routed through RE)",
+      "amount": 160,
+      "payable_to": "third_party_via_RE"
+    }
+  ],
+  "total_upfront_fees": 400,
+  "net_disbursed": 19600,
+  "total_interest_displayed": 3274,
+  "total_amount_paid_displayed": 23274,
+  "expected_rbi_apr_pct": 17.07,
+  "recomputed_with_exact_emi_apr_pct": 17.070553,
+  "recomputed_with_rounded_emi_970_apr_pct": 17.098895,
+  "recomputed_with_adjusted_last_emi_964_apr_pct": 17.076449
+}
