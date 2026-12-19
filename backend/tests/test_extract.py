@@ -65,14 +65,14 @@ async def test_extract_case_parallel_model_temp_schema_and_pii_masking(
     )
 
     async def handler(*, model: str, contents: Any, config: Any) -> Any:
-        schema = config.response_schema
-        if schema is KFS:
+        schema_title = (config.response_json_schema or {}).get("title")
+        if schema_title == "KFS":
             payload = KFS(
                 lender_name="Meridian FinServe Ltd.",
                 principal_amount_inr=500000.0,
                 source_refs=[SourceRef(document_id="doc-kfs", doc_type=DocumentType.kfs, page=1, quote="₹5,00,000.00")],
             ).model_dump_json()
-        elif schema is Statement:
+        elif schema_title == "Statement":
             payload = Statement(
                 bank_name="Horizon Bank",
                 account_id_masked="00123456789012",
@@ -97,8 +97,8 @@ async def test_extract_case_parallel_model_temp_schema_and_pii_masking(
     assert len(models_api.calls) == 3
     assert models_api.max_in_flight == 3  # proves parallel asyncio.gather execution
 
-    seen_schemas = {c["config"].response_schema for c in models_api.calls}
-    assert seen_schemas == {KFS, Statement, Screenshot}
+    seen_schemas = {(c["config"].response_json_schema or {}).get("title") for c in models_api.calls}
+    assert seen_schemas == {"KFS", "Statement", "Screenshot"}
 
     for call in models_api.calls:
         assert call["model"] == "gemini-2.5-flash"

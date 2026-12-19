@@ -966,7 +966,8 @@ async def _extract_one_doc_async(
     prompt_text = mask_text(
         f"Extract structured {doc.kind} fields from document '{doc.filename}' "
         f"(document_id='{doc.document_id or doc.kind}'). "
-        "Return JSON matching the schema. Return null for any field not visible."
+        "Return JSON matching the schema. Format all dates as strict ISO YYYY-MM-DD (e.g., 2026-12-05). "
+        "Return null for any field not visible."
     )
     contents = [
         prompt_text,
@@ -975,7 +976,7 @@ async def _extract_one_doc_async(
     gen_config = types.GenerateContentConfig(
         temperature=0,
         response_mime_type="application/json",
-        response_schema=schema_cls,
+        response_json_schema=schema_cls.model_json_schema(),
         system_instruction=EXTRACTION_SYSTEM_INSTRUCTION,
     )
 
