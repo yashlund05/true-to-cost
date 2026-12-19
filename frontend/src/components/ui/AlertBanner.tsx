@@ -41,7 +41,7 @@ export function AlertBanner({ kind, title, detail, onDismiss, className = '' }: 
     <div
       role={kind === 'error' ? 'alert' : 'status'}
       aria-live={kind === 'error' ? 'assertive' : 'polite'}
-      className={`no-print flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs shadow-card ${style.container} ${className}`}
+      className={`alert-enter no-print flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs shadow-card ${style.container} ${className}`}
     >
       <div className="flex min-w-0 items-start gap-2.5">
         <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${style.iconClass}`} />
