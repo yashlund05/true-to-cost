@@ -2,21 +2,26 @@
 
 This runbook covers deploying True-To-Cost as a single containerised FastAPI + React SPA service on **Google Cloud Run** with **Secret Manager**, **Cloud Firestore**, and a **private Google Cloud Storage (GCS)** bucket.
 
-> **Disclaimer:** True-To-Cost is a financial analysis and complaint-preparation assistance tool. It does not replace professional financial or legal advice.
+> **Legal Disclaimer:** This application provides financial information and complaint-drafting assistance. It does not provide legal advice or guarantee a complaint's acceptance or outcome.
 
 ---
 
-## 1. Current Environment Gap Note
+## 1. Current Environment Status & GCP Dependency Note
 
-As verified during the local audit (see [ENVIRONMENT_AUDIT.md](ENVIRONMENT_AUDIT.md)):
+As verified during Phase 9 on branch `verify/phase-09-release-readiness` (HEAD `a3e302b`):
 
+- **Docker daemon IS running (`29.9.2`)** — local container builds and smoke verification (Gate B) are supported on this host.
 - **`gcloud` CLI is NOT installed** on the local Windows host.
-- **Docker CLI (`29.9.2`) is installed, but the Docker daemon is stopped.**
-- **No `GEMINI_API_KEY` or GCP project environment variables are currently set.**
+- **No `GEMINI_API_KEY` or GCP project/billing environment variables are configured.**
 
-Because of this, local container builds and Cloud Run deployments cannot be executed directly from this host until:
-1. Docker Desktop is started (for local image verification), and/or
-2. The Google Cloud SDK (`gcloud`) is installed and authenticated (`gcloud auth login`), or deployment is triggered from a CI/CD pipeline (e.g., Cloud Build / GitHub Actions).
+> **GCP Dependencies Note:** `google-cloud-firestore` and `google-cloud-storage` are declared in [`backend/pyproject.toml`](../backend/pyproject.toml) under `[project.optional-dependencies] gcp` — they are **not** installed by base [`backend/requirements.txt`](../backend/requirements.txt) (which is what [`Dockerfile`](../Dockerfile) currently installs). Additionally, `backend/app/store.py` (`get_store()`) raises `NotImplementedError("Phase 8")` when `STORAGE_MODE` / `STORE` is set to `firestore`, `gcp`, or `firestore_gcs`. Before deploying Cloud Run with `STORAGE_MODE=gcp`, install the `[gcp]` extra and complete Phase 8 Firestore/GCS adapter wiring.
+
+Because `gcloud`, a GCP project, and `GEMINI_API_KEY` are absent, **Gate C (Live Cloud & Live Gemini)** cannot be executed from this host until:
+1. The Google Cloud SDK (`gcloud`) is installed and authenticated (`gcloud auth login`), or deployment is triggered from CI/CD (e.g., Cloud Build / GitHub Actions),
+2. A GCP project with billing, Secret Manager, Firestore, and private GCS is provisioned, and
+3. A valid `GEMINI_API_KEY` is added to Secret Manager.
+
+See [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md) for the complete environment-variable reference.
 
 ---
 
@@ -174,7 +179,7 @@ gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
 
 ## 5. Build & Deploy
 
-### Option A: Cloud Build (Recommended when local Docker daemon is stopped)
+### Option A: Cloud Build (No local Docker required)
 
 ```bash
 export IMAGE_TAG="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/${SERVICE_NAME}:$(git rev-parse --short HEAD)"
@@ -218,11 +223,11 @@ gcloud run deploy "${SERVICE_NAME}" \
 
 Per ADR-011, release readiness is tracked as three **separate, independent gates** — passing one never implies passing the others:
 
-| Gate | Pass Criteria | Current Host Status |
+| Gate | Pass Criteria | Current Status |
 | --- | --- | --- |
-| **Gate 1 — Local Verification** | Unit tests (`pytest`, effective APR `((1 + r_m)^12 - 1) * 100` at `tol=1e-10`), frozen API contract tests, `golden.json` regression tests, and local UI walkthrough pass. | Pending Stage B code |
-| **Gate 2 — Container Verification** | `docker build` succeeds cleanly, container runs as non-root `appuser` (UID `10001`), `GET /api/health` passes, `POST /api/sample` reads bundled `data/synthetic/`, and SPA serves from `frontend/dist` on `$PORT`. | Blocked (Docker daemon stopped) |
-| **Gate 3 — Live Cloud Verification** | Cloud Run revision is live with Secret Manager, Firestore, and private GCS wired; smoke checks below pass; Cloud Logging contains zero raw secrets/PII. | Blocked (`gcloud` CLI missing) |
+| **Gate A — Local Verification** | Unit/integration tests (`$env:PYTHONPATH="backend"; python -m pytest backend/tests -q`), effective APR (`((1 + r_m)^12 - 1) * 100` at `tol=1e-10`), `R1–R7` rules, 5-condition HTTP `403` approval gate, frozen API contract tests, and frontend build pass. | **Verified** |
+| **Gate B — Container Verification** | `docker build -t true-to-cost:phase9 .` succeeds cleanly, container runs as non-root `appuser` (UID `10001`), `GET /api/health` passes, `POST /api/sample` reads bundled `data/synthetic/`, and SPA serves from `frontend/dist` on `$PORT`. | **Verified via Docker `29.9.2`** |
+| **Gate C — Live Cloud & Live Gemini Verification** | Cloud Run revision is live with Secret Manager, Firestore, and private GCS wired (`[gcp]` extra installed); smoke checks below pass; live Gemini extraction/drafting works with `GEMINI_API_KEY`; Cloud Logging contains zero raw secrets/PII. | **NOT VERIFIED** (requires `gcloud` CLI, GCP project, and `GEMINI_API_KEY`) |
 
 ### Live Cloud Smoke Checks (Gate 3)
 

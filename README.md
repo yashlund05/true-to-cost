@@ -4,7 +4,7 @@
 
 True-To-Cost is an AI-assisted loan transparency and grievance-preparation web application for Indian borrowers. It compares what a lender disclosed in a Key Fact Statement (KFS) against what was actually deducted in a bank statement and promised in app screenshots, computes the true Annual Percentage Rate (APR) deterministically in Python, and helps borrowers prepare accurate, human-approved complaints.
 
-> **Disclaimer:** True-To-Cost is a financial analysis and complaint-preparation assistance tool. It does not replace professional financial or legal advice.
+> **Legal Disclaimer:** This application provides financial information and complaint-drafting assistance. It does not provide legal advice or guarantee a complaint's acceptance or outcome.
 
 ---
 
@@ -55,16 +55,28 @@ See [ARCHITECTURE.md](docs/ARCHITECTURE.md), [DATA_MODEL.md](docs/DATA_MODEL.md)
 
 ---
 
-## Local Setup & Development
+## Implemented Features (Phases 1–6A.1)
 
-> **Build-Window Note:** During Stage A (pre-build preparation), only documentation, prompt templates, synthetic fixtures, and deployment scaffolding exist. Application code (`backend/app/*.py`, `frontend/src/*`) is implemented in Stage B.
+- **FastAPI Backend + React/Vite/Tailwind Frontend:** Single deployable service serving the compiled SPA (`frontend/dist`) and frozen 10-endpoint REST API.
+- **Deterministic APR Engine (`ADR-004`):** Pure Python IRR solver on net disbursed amount with monthly cash flows (`tol=1e-10`, no XIRR toggle). Effective annualisation `((1 + r_m)^12 - 1) * 100` is primary; nominal `12 * r_m * 100` is displayed separately and explicitly labelled **"nominal"**.
+- **Rule Engine (`R1–R7`):** Deterministic discrepancy checks covering APR mismatch, upfront/undisclosed deductions, marketing-claim mismatch, and cooling-off / KFS disclosures.
+- **Gemini Extraction & `compute_apr` Tool Round-Trip:** Multimodal extraction (`extract.py`) with strict `SourceRef` provenance, prompt-injection framing, and genuine `compute_apr` function calling (`ai/function_calling.py`). When live Gemini is unavailable or unconfigured, a visibly badged `demo_fallback` mode keeps the workflow testable.
+- **5-Condition HTTP `403` Approval Gate (`ADR-007`):** `POST /api/cases/{id}/draft` enforces `403 Forbidden` (`APPROVAL_REQUIRED`) for zero approved findings, cross-case finding IDs, rejected/superseded/stale findings, outdated `analysis_version` approvals, or unapproved/unknown findings.
+- **RB-IOS 2026 Eligibility (Separate from `draft_mode`):** Deterministic eligibility evaluation (`eligibility.py`) keeps `eligibility_status` strictly separate from `draft_mode`.
+- **Document Exports:** Complaint letters export as **PDF** (`documents/pdf_export.py`, ReportLab) and **DOCX** (`documents/docx_export.py`, `python-docx`).
+- **Fail-Closed Hash-Chained Audit Log:** `audit.py` records SHA-256 hash-chained audit events for extraction, analysis, approvals, and drafting.
+- **Session Auth & Upload Security:** CSPRNG bearer/cookie session tokens stored as SHA-256 hashes with expiry/revocation (`security/auth.py`), upload size/MIME/magic-byte checks (`document_security.py`), and PII redaction (`security/redaction.py`, `mask.py`).
+
+---
+
+## Local Setup & Development
 
 ### Prerequisites
 
-- Python 3.12+ (local audit recorded Python 3.14.6)
-- Node.js 20+ / 22+ and npm (local audit recorded Node v26.4.0, npm 11.17.0)
-- Optional: Docker Desktop (for local container builds)
-- Optional: `gcloud` CLI (for Cloud Run deployment)
+- Python 3.12+ (container runtime uses `python:3.12-slim`)
+- Node.js 20+ / 22+ and npm (Docker build stage uses `node:22-alpine`)
+- Docker Desktop (verified locally with Docker `29.9.2`)
+- Optional: `gcloud` CLI (required only for Gate C Cloud Run deployment; not currently installed on the local audit host)
 
 ### Environment Setup
 
@@ -72,17 +84,19 @@ See [ARCHITECTURE.md](docs/ARCHITECTURE.md), [DATA_MODEL.md](docs/DATA_MODEL.md)
    ```bash
    cp .env.example .env
    ```
-2. Set `GEMINI_API_KEY` and a cryptographically random `SESSION_SECRET` in `.env` (never commit `.env`).
+2. Set `SESSION_SECRET` (and `GEMINI_API_KEY` if running live Gemini calls) in `.env`. Never commit `.env`.
 3. Keep `STORAGE_MODE=memory` and `DEMO_FALLBACK_ENABLED=true` for local development without GCP credentials.
 
-### Running Locally (once Stage B code is implemented)
+See [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md) for the complete env-var reference.
+
+### Running Locally
 
 ```bash
 # Backend (from workspace root)
 python -m venv .venv
 source .venv/bin/activate   # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r backend/requirements.txt
-uvicorn app.main:app --app-dir backend --reload --port 8080
+uvicorn app.main:app --app-dir backend --port 8080
 
 # Frontend (separate terminal)
 cd frontend
@@ -90,25 +104,54 @@ npm ci
 npm run dev
 ```
 
+### Running Tests
+
+```powershell
+# Backend test suite (PowerShell)
+$env:PYTHONPATH="backend"; python -m pytest backend/tests -q
+
+# Frontend typecheck & production build
+cd frontend
+npm run build
+```
+
+### Docker Build & Run (Local Container Verification)
+
+```bash
+# Build image (matches Dockerfile multi-stage build)
+docker build -t true-to-cost:phase9 .
+
+# Run locally on port 18080 with in-memory demo fallback
+docker run --rm -p 127.0.0.1:18080:8080 \
+  -e APP_ENV=development \
+  -e STORAGE_MODE=memory \
+  -e DEMO_FALLBACK_ENABLED=true \
+  true-to-cost:phase9
+```
+
 ---
 
 ## Environment Configuration
 
-All runtime configuration is driven by environment variables documented in [`.env.example`](.env.example):
+All runtime configuration is driven by environment variables documented in [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md) and [`.env.example`](.env.example).
+
+Key variables at a glance:
 
 | Variable | Purpose | Default / Example |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | Gemini API credential (Secret Manager in prod) | placeholder |
 | `GEMINI_MODEL_EXTRACTION` | Configurable Gemini model ID for multimodal extraction | `gemini-2.5-flash` |
-| `GEMINI_MODEL_DRAFTING` | Configurable Gemini model ID for complaint drafting | `gemini-2.5-flash` |
-| `STORAGE_MODE` | Persistence backend (`memory` or `gcp`) | `memory` |
+| `GEMINI_MODEL_DRAFTING` | Configurable Gemini model ID for complaint drafting & explanations | `gemini-2.5-flash` |
+| `STORAGE_MODE` | Persistence backend (`memory`, `local`, `gcp`, `firestore_gcs`) | `memory` |
 | `GCS_BUCKET` | Private GCS bucket for uploaded documents (`gcp` mode) | placeholder |
 | `FIRESTORE_DATABASE` | Firestore database ID (`gcp` mode) | `(default)` |
 | `APP_ENV` | Runtime mode (`development`, `staging`, `production`) | `development` |
-| `CORS_ORIGINS` | Allowed frontend origins (comma-separated) | `http://localhost:5173,http://127.0.0.1:5173` |
+| `CORS_ORIGINS` | Allowed frontend origins (wildcards stripped) | `http://localhost:5173,http://127.0.0.1:5173` |
 | `SESSION_SECRET` | Secret for signing case session tokens | random >= 32 bytes |
 | `MAX_UPLOAD_MB` | Maximum single uploaded document size | `10` |
 | `DEMO_FALLBACK_ENABLED` | Allow `/api/sample` and badged fallback mode | `true` |
+
+> **GCP Extras Note:** `google-cloud-firestore` and `google-cloud-storage` are declared in `backend/pyproject.toml` under `[project.optional-dependencies] gcp` and are **not** included in base `backend/requirements.txt`.
 
 ---
 
@@ -208,9 +251,9 @@ True-To-Cost separates verification into three independent release gates (see AD
 
 | Gate | Scope | Current Status |
 | --- | --- | --- |
-| **1. Local Verification** | Unit tests (`pytest` for exact effective APR solver at `1e-10`, fee reconciliation, RB-IOS eligibility rules, `403` approval gate, magic-byte validation), API contract & `golden.json` integration tests, and 4-screen UI E2E checks running locally. | Pending Stage B code |
-| **2. Container Verification** | Multi-stage Docker build succeeds, non-root `appuser` (UID `10001`) executes cleanly, `GET /api/health` returns `200`, `POST /api/sample` loads bundled `data/synthetic/` fixtures, and static `frontend/dist` serves on `$PORT`. | Blocked (Docker daemon stopped) |
-| **3. Live Cloud Verification** | Deployed Cloud Run revision passes smoke tests (`/api/health`, `/api/sample`, `403` draft gate, `413`/`415` upload rejections), Secret Manager wiring verified, Firestore/GCS private bucket access confirmed, and Cloud Logging shows zero leaked PII/secrets. | Blocked (`gcloud` CLI not installed) |
+| **Gate A — Local Verification** | Unit & integration tests (`$env:PYTHONPATH="backend"; python -m pytest backend/tests -q`), effective APR solver (`tol=1e-10`), `R1–R7` rules, 5-condition HTTP `403` approval gate, upload magic-byte checks, and frontend build (`npm run build`). | **Verified** |
+| **Gate B — Container Verification** | Multi-stage Docker build (`true-to-cost:phase9`), non-root `appuser` (UID `10001`), `GET /api/health` healthcheck, `POST /api/sample` with bundled `data/synthetic/`, and static `frontend/dist` served on `$PORT`. | **Verified via Docker `29.9.2`** |
+| **Gate C — Live Cloud & Live Gemini Verification** | Deployed Cloud Run revision, Secret Manager wiring, Firestore/GCS private bucket access, and live Gemini API round-trip against `GEMINI_API_KEY`. | **NOT VERIFIED** (requires `gcloud` CLI, GCP project, and `GEMINI_API_KEY`) |
 
 ---
 
@@ -225,7 +268,8 @@ True-To-Cost separates verification into three independent release gates (see AD
 
 ## Known Limitations
 
-- **Current host environment gap:** `gcloud` CLI is not installed and the Docker daemon is stopped on the local Windows audit machine (see [ENVIRONMENT_AUDIT.md](docs/ENVIRONMENT_AUDIT.md) and [DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+- **Live Cloud & Live Gemini not yet verified:** `gcloud` CLI is not installed, no GCP project/billing is configured, and `GEMINI_API_KEY` is not set in the local environment (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md)).
+- **GCP persistence extras:** `google-cloud-firestore` and `google-cloud-storage` are declared in `backend/pyproject.toml` under `[gcp]` (not base `backend/requirements.txt`). Cloud Firestore/GCS runtime wiring in `store.py` (`get_store()`) is deferred to Phase 8.
 - **APR convention scope:** Primary RBI-compliant effective annualisation (`((1 + r_m)^12 - 1) * 100`, tol `1e-10`) is fixed by design, with nominal `12 * r_m * 100` displayed separately and explicitly labelled **"nominal"** only; irregular cash-flow XIRR is intentionally excluded.
 - **Not a legal filing service:** Generated drafts require borrower review and manual submission through official lender or RBI Ombudsman portals.
 - **In-memory fallback:** Dev/demo mode (`STORAGE_MODE=memory`) does not persist across container restarts and is not intended for real borrower documents.
