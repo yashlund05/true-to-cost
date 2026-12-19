@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { MOTION_DURATION } from '../../lib/motion';
 
 interface ModalProps {
   open: boolean;
@@ -26,8 +27,25 @@ export function Modal({
   footer,
   children,
 }: ModalProps) {
+  const [rendered, setRendered] = useState(open);
+  const [closing, setClosing] = useState(false);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+      return;
+    }
+    if (!rendered) return;
+    setClosing(true);
+    const timer = window.setTimeout(() => {
+      setRendered(false);
+      setClosing(false);
+    }, MOTION_DURATION.exit);
+    return () => window.clearTimeout(timer);
+  }, [open, rendered]);
 
   useEffect(() => {
     if (!open) return;
@@ -48,17 +66,21 @@ export function Modal({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-navy-950/45 p-4 backdrop-blur-[2px]"
+      className={`${
+        closing ? 'modal-backdrop-exit' : 'modal-backdrop-enter'
+      } no-print fixed inset-0 z-50 flex items-center justify-center bg-navy-950/45 p-4 backdrop-blur-[2px]`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
     >
       <div
-        className={`flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-elevated ${MODAL_SIZES[size]}`}
+        className={`${
+          closing ? 'modal-panel-exit' : 'modal-panel-enter'
+        } flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-elevated ${MODAL_SIZES[size]}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
@@ -71,7 +93,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line text-slate-500 transition-colors hover:bg-surface-muted hover:text-navy-950"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line text-slate-500 hover:bg-surface-muted hover:text-navy-950"
           >
             <X className="h-4 w-4" />
           </button>
