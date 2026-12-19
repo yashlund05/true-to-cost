@@ -11,7 +11,7 @@ export function Footer() {
             <p>{MANDATORY_LEGAL_DISCLAIMER}</p>
           </div>
           <p className="shrink-0 text-[11px] text-[#64748B]">
-            Deterministic APR engine · Effective annualisation `(1 + r_m)^12 - 1`
+            Deterministic APR engine · Effective annualisation (1 + r_m)^12 - 1
           </p>
         </div>
       </div>

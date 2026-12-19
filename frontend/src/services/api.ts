@@ -126,20 +126,52 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
   return new ApiError(res.status, `HTTP_${res.status}`, fallbackMessage);
 }
 
+const REQUEST_TIMEOUT_MS = 15_000;
+
 async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
   const isFormData = init.body instanceof FormData;
   const headers = buildHeaders(
     isFormData ? undefined : { 'Content-Type': 'application/json' },
   );
 
-  const response = await fetch(path, {
-    ...init,
-    credentials: 'include',
-    headers: {
-      ...headers,
-      ...(init.headers as Record<string, string> | undefined),
-    },
-  });
+  const controller = new AbortController();
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      signal: controller.signal,
+      credentials: 'include',
+      headers: {
+        ...headers,
+        ...(init.headers as Record<string, string> | undefined),
+      },
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError(
+        0,
+        'NETWORK_TIMEOUT',
+        'Request timed out while contacting the backend API.',
+      );
+    }
+    throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the backend API.');
+  } finally {
+    window.clearTimeout(timeoutId);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
 
   if (!response.ok) {
     throw await parseErrorResponse(response);

@@ -139,6 +139,8 @@ class SourceRef(StrictModel):
             raise ValueError("bbox must contain exactly 4 floats [ymin, xmin, ymax, xmax]")
         if any(coord < 0.0 or coord > 1.0 for coord in v):
             raise ValueError("bbox coordinates must be normalized in [0.0, 1.0]")
+        if v[0] > v[2] or v[1] > v[3]:
+            raise ValueError("bbox must satisfy ymin <= ymax and xmin <= xmax")
         return v
 
 

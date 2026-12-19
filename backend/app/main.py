@@ -28,6 +28,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request,
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app import __version__
@@ -170,8 +171,8 @@ def create_app() -> FastAPI:
     # Exception Handlers (Standard ErrorEnvelope, zero leaked traces)
     # ------------------------------------------------------------------
 
-    @app.exception_handler(HTTPException)
-    async def http_exception_handler(request: Request, exc: HTTPException):
+    @app.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(request: Request, exc: StarletteHTTPException):
         if isinstance(exc.detail, dict):
             code = str(exc.detail.get("code", f"HTTP_{exc.status_code}"))
             message = str(exc.detail.get("message", "Request failed."))
@@ -546,15 +547,16 @@ def create_app() -> FastAPI:
 
         @app.get("/{full_path:path}", include_in_schema=False)
         def serve_spa(full_path: str):
-            if full_path.startswith("api/"):
+            if full_path == "api" or full_path.startswith("api/"):
                 raise HTTPException(
                     status_code=404,
                     detail={"code": "NOT_FOUND", "message": "API endpoint not found.", "details": {}},
                 )
+            resolved_static = static_dir.resolve()
             candidate = (static_dir / full_path).resolve()
             if (
                 full_path
-                and str(candidate).startswith(str(static_dir.resolve()))
+                and candidate.is_relative_to(resolved_static)
                 and candidate.is_file()
             ):
                 return FileResponse(candidate)

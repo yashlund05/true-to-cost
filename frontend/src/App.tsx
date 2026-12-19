@@ -32,6 +32,7 @@ interface BannerMessage {
 
 export function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
   const [activeCase, setActiveCase] = useState<CaseDetailResponse | null>(null);
   const [step, setStep] = useState<WorkspaceStep>(1);
   const [busy, setBusy] = useState(false);
@@ -76,9 +77,17 @@ export function App() {
     async function init() {
       try {
         const h = await api.getHealth();
-        if (!cancelled) setHealth(h);
-      } catch {
-        // Health endpoint may be offline if backend isn't started yet
+        if (!cancelled) {
+          setHealth(h);
+          setHealthError(null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setHealth(null);
+          setHealthError(
+            err instanceof Error ? err.message : 'Unable to reach the backend API.',
+          );
+        }
       }
 
       const savedCaseId = getStoredCaseId();
@@ -319,6 +328,7 @@ export function App() {
     <div className="flex min-h-screen flex-col bg-[#0B1220] text-[#F1F5F9]">
       <AppHeader
         health={health}
+        healthError={healthError}
         activeCase={activeCase}
         onOpenAudit={() => setAuditOpen(true)}
         onNewCase={handleNewCase}

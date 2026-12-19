@@ -5,6 +5,7 @@ import { Badge } from './Badge';
 
 interface AppHeaderProps {
   health: HealthResponse | null;
+  healthError?: string | null;
   activeCase: CaseDetailResponse | null;
   onOpenAudit: () => void;
   onNewCase: () => void;
@@ -12,6 +13,7 @@ interface AppHeaderProps {
 
 export function AppHeader({
   health,
+  healthError,
   activeCase,
   onOpenAudit,
   onNewCase,
@@ -74,6 +76,11 @@ export function AppHeader({
               <span className="md:hidden">
                 {health.storage_mode === 'firestore_gcs' ? 'CLOUD' : 'LOCAL'}
               </span>
+            </Badge>
+          ) : healthError ? (
+            <Badge variant="rose">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#F43F5E]" />
+              <span title={healthError}>Backend offline</span>
             </Badge>
           ) : null}
 
