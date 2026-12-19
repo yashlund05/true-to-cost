@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
 import pytest
 from app.config import clear_config_cache
-from app.schemas import KFS, CaseStatus, Extraction
+from app.schemas import KFS, CaseRecord, CaseSession, CaseStatus, Extraction
 from app.store import (
     AsyncCaseStore,
     InMemoryCaseStore,
+    LocalJsonCaseStore,
     MemoryStore,
     get_store,
     reset_async_store,
@@ -95,3 +97,40 @@ def test_get_store_singleton_and_firestore_not_implemented(monkeypatch: pytest.M
 
     reset_async_store()
     clear_config_cache()
+
+
+def test_local_json_store_logs_warning_and_skips_corrupt_case_file(
+    tmp_path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = LocalJsonCaseStore(tmp_path)
+    token_hash = "deadbeef" * 8
+    valid_session = CaseSession(
+        session_id="sess_valid",
+        case_id="case_valid_01",
+        token_hash=token_hash,
+        expires_at="2027-01-01T00:00:00Z",
+    )
+    store.create_case(
+        CaseRecord(
+            case_id="case_valid_01",
+            expires_at="2027-01-01T00:00:00Z",
+            sessions=[valid_session],
+        )
+    )
+    (tmp_path / "cases" / "case_corrupt.json").write_text("{not valid json", encoding="utf-8")
+
+    with caplog.at_level(logging.WARNING, logger="app.store"):
+        found = store.find_session_by_token_hash(token_hash)
+
+    assert found is not None
+    assert found.session_id == "sess_valid"
+    store_warnings = [
+        r for r in caplog.records if r.name == "app.store" and r.levelno == logging.WARNING
+    ]
+    assert len(store_warnings) == 1
+    msg = store_warnings[0].getMessage()
+    assert "case_corrupt.json" in msg
+    assert "JSONDecodeError" in msg
+    assert token_hash not in caplog.text
+    assert "{not valid json" not in caplog.text

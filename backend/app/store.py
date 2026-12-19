@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import tempfile
@@ -25,6 +26,8 @@ from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from app.config import AppConfig, get_config
+
+logger = logging.getLogger(__name__)
 from app.schemas import (
     AuditEvent,
     CaseRecord,
@@ -313,7 +316,12 @@ class LocalJsonCaseStore(CaseStore):
                     for sess in data.get("sessions", []):
                         if sess.get("token_hash") == token_hash:
                             return CaseSession.model_validate(sess)
-                except Exception:
+                except (OSError, json.JSONDecodeError, ValueError, TypeError, AttributeError) as exc:
+                    logger.warning(
+                        "Skipping unreadable case file %s during session lookup (%s)",
+                        path.name,
+                        type(exc).__name__,
+                    )
                     continue
             return None
 

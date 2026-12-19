@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from app.config import clear_config_cache
-from app.extract import ExtractionError, extract_case
+from app.config import AppConfig, clear_config_cache
+from app.extract import DocumentInput, ExtractionError, extract_case, extract_case_documents
 from app.schemas import KFS, DocumentType, Screenshot, SourceRef, Statement
 from app.store import MemoryStore
 
@@ -161,3 +162,43 @@ async def test_extract_case_never_returns_cached_for_non_sample(
     assert loaded.extraction is None
     assert loaded.fallback is False
     clear_config_cache()
+
+
+def test_extract_case_documents_logs_type_only_on_unexpected_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secret_msg = "secret-pan-ABCDE1234F-boom"
+
+    class _FakeSyncClient:
+        is_configured = True
+
+        def generate_json(self, **kwargs: Any) -> dict[str, Any]:
+            raise RuntimeError(secret_msg)
+
+    doc = DocumentInput(
+        document_id="doc_kfs_err",
+        doc_type=DocumentType.kfs,
+        filename="kfs.pdf",
+        content_type="application/pdf",
+        data=b"%PDF-1.4\nkfs",
+    )
+    cfg = AppConfig(GEMINI_API_KEY="fake-key", GEMINI_MODEL_EXTRACTION="gemini-test-flash")
+
+    with caplog.at_level(logging.WARNING, logger="app.extract"):
+        result = extract_case_documents(
+            case_id="case_extract_err",
+            documents=[doc],
+            config=cfg,
+            gemini_client=_FakeSyncClient(),  # type: ignore[arg-type]
+            allow_demo_fallback=False,
+        )
+
+    assert result.document_statuses["doc_kfs_err"] == "failed"
+    extract_warnings = [
+        r for r in caplog.records if r.name == "app.extract" and r.levelno == logging.WARNING
+    ]
+    assert len(extract_warnings) == 1
+    msg = extract_warnings[0].getMessage()
+    assert "RuntimeError" in msg
+    assert "doc_kfs_err" in msg
+    assert secret_msg not in caplog.text

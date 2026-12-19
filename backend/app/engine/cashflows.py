@@ -16,7 +16,7 @@ from .dates import add_months, parse_iso_date
 def _ensure_finite_number(value: Any, name: str) -> float:
     """Validate that ``value`` is a finite real number (rejects booleans)."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} must be a finite number, got {type(value).__name__}")
+        raise ValueError(f"{name} must be a finite number, got {type(value).__name__}")  # noqa: TRY004  # contract: invalid input type raises ValueError (pinned in test_cashflows.py)
     num = float(value)
     if not math.isfinite(num):
         raise ValueError(f"{name} must be finite, got {value!r}")
@@ -32,7 +32,7 @@ def validate_cash_flows(cash_flows: Sequence[float]) -> list[float]:
     - Must contain at least one positive cash flow (inflow) and one negative cash flow (outflow).
     """
     if isinstance(cash_flows, (str, bytes)) or not isinstance(cash_flows, Sequence):
-        raise ValueError("cash_flows must be a sequence of finite numbers")
+        raise ValueError("cash_flows must be a sequence of finite numbers")  # noqa: TRY004  # contract: invalid input type raises ValueError (pinned in test_cashflows.py)
     if len(cash_flows) < 2:
         raise ValueError("cash_flows must contain at least 2 entries (disbursal at t=0 and >=1 repayment)")
 

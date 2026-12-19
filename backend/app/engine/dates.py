@@ -18,11 +18,11 @@ RBI_FILING_WINDOW_DAYS = 90
 def parse_iso_date(value: str | date) -> date:
     """Parse an ISO-8601 date string (``YYYY-MM-DD``) or return a ``date``."""
     if isinstance(value, datetime):
-        raise ValueError(f"Expected ISO date string 'YYYY-MM-DD' or date, got datetime: {value!r}")
+        raise ValueError(f"Expected ISO date string 'YYYY-MM-DD' or date, got datetime: {value!r}")  # noqa: TRY004  # contract: invalid input type raises ValueError (pinned in test_dates.py)
     if isinstance(value, date):
         return value
     if not isinstance(value, str):
-        raise ValueError(f"Expected ISO date string 'YYYY-MM-DD' or date, got {type(value).__name__}")
+        raise ValueError(f"Expected ISO date string 'YYYY-MM-DD' or date, got {type(value).__name__}")  # noqa: TRY004  # contract: invalid input type raises ValueError (pinned in test_dates.py)
     text = value.strip()
     if not _ISO_DATE_RE.fullmatch(text):
         raise ValueError(f"Invalid ISO date format (expected YYYY-MM-DD): {value!r}")
@@ -35,7 +35,7 @@ def parse_iso_date(value: str | date) -> date:
 def add_months(start_date: date | str, months: int) -> date:
     """Add ``months`` calendar months to ``start_date``, clamping day to month end."""
     if isinstance(months, bool) or not isinstance(months, int):
-        raise ValueError(f"months must be an integer, got {type(months).__name__}")
+        raise ValueError(f"months must be an integer, got {type(months).__name__}")  # noqa: TRY004  # contract: invalid input type raises ValueError (pinned in test_dates.py)
     base = parse_iso_date(start_date)
     total_months = (base.year * 12 + (base.month - 1)) + months
     target_year = total_months // 12

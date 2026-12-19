@@ -33,6 +33,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+logger = logging.getLogger(__name__)
+
 from pydantic import ValidationError
 
 from .ai.fallback import load_demo_fallback_extraction
@@ -567,7 +569,7 @@ def _extract_single_document(
     # Also run lightweight heuristic scan if the file happens to contain plain UTF-8 text snippets.
     try:
         decoded = doc.data.decode("utf-8", errors="ignore")
-    except Exception:
+    except (AttributeError, TypeError, UnicodeDecodeError):
         decoded = ""
     signals.extend(
         scan_text_for_injection_signals(decoded, document_id=doc.document_id, doc_type=doc.doc_type.value)
@@ -664,7 +666,13 @@ def extract_case_documents(
                 warnings.append(
                     f"Extraction failed for {doc.doc_type.value} document ({doc.document_id}): {exc.reason}."
                 )
-            except Exception:
+            except Exception as exc:  # noqa: BLE001  # graceful-degradation boundary for parallel Gemini document extraction
+                logger.warning(
+                    "Unexpected extraction error for %s document (%s): %s",
+                    doc.doc_type.value,
+                    doc.document_id,
+                    type(exc).__name__,
+                )
                 all_failed_reason = "extraction_error"
                 document_statuses[doc.document_id] = "failed"
                 warnings.append(
@@ -742,8 +750,6 @@ async def extract_case_documents_async(
 # ------------------------------------------------------------------------------
 # Phase 3 Async Parallel Extraction (`extract_case`)
 # ------------------------------------------------------------------------------
-
-logger = logging.getLogger(__name__)
 
 EXTRACTION_TIMEOUT_SECONDS: float = 25.0
 REQUIRED_DOC_KINDS: tuple[str, str, str] = ("kfs", "statement", "screenshot")

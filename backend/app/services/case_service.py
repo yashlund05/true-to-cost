@@ -14,6 +14,7 @@ Integrates:
 
 from __future__ import annotations
 
+import logging
 import uuid
 from pathlib import Path
 from typing import Any
@@ -69,6 +70,8 @@ from app.schemas import (
 )
 from app.security.approval_gate import ApprovalGateError, enforce_approval_gate
 from app.store import CaseStore
+
+logger = logging.getLogger(__name__)
 
 
 def _deep_merge_dict(base: dict[str, Any], patch: dict[str, Any], prefix: str) -> tuple[dict[str, Any], list[str]]:
@@ -162,7 +165,11 @@ def _build_analysis_and_findings(
                 actual_apr_result = rt.apr_result
                 ai_summary = rt.ai_summary
                 tool_traces.append(rt.tool_call_trace)
-            except Exception:
+            except Exception as exc:  # noqa: BLE001  # graceful-degradation boundary: keep Python APR on Gemini failure
+                logger.warning(
+                    "Gemini compute_apr round-trip failed (%s); keeping deterministic Python APR.",
+                    type(exc).__name__,
+                )
                 # Honest fallback: keep authoritative Python engine output, no fake live trace
                 ai_summary = None
 

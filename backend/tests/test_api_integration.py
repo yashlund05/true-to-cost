@@ -307,3 +307,69 @@ def test_static_spa_served_when_built(client: TestClient) -> None:
     # frontend/dist was built by frontend agent
     if res.status_code == 200:
         assert "<!doctype html" in res.text.lower() or "<html" in res.text.lower()
+
+
+def test_case_service_gemini_roundtrip_failure_logs_warning_and_keeps_python_apr(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    from app.ai.fallback import load_demo_fallback_extraction
+    from app.config import AppConfig
+    from app.schemas import CaseRecord
+    from app.services.case_service import _build_analysis_and_findings
+
+    secret_msg = "secret-payload-9999-internal"
+
+    def _boom(**kwargs):
+        raise RuntimeError(secret_msg)
+
+    monkeypatch.setattr("app.services.case_service.run_compute_apr_roundtrip", _boom)
+
+    # (a) Fake live key + model set -> enters round-trip, raises, logs type-only WARNING, keeps Python APR
+    live_cfg = AppConfig(
+        GEMINI_API_KEY="fake-live-key-for-test",
+        GEMINI_MODEL_EXTRACTION="gemini-test-model",
+    )
+    fb = load_demo_fallback_extraction(config=live_cfg, fallback_reason="test_seed")
+    case = CaseRecord(
+        case_id="case_rt_err",
+        expires_at="2027-01-01T00:00:00Z",
+        extractions=[fb.extraction],
+    )
+    with caplog.at_level(logging.WARNING, logger="app.services.case_service"):
+        analysis, _, traces = _build_analysis_and_findings(
+            case=case,
+            extraction=fb.extraction,
+            analysis_version=1,
+            include_ai_summary=True,
+            config=live_cfg,
+        )
+
+    assert analysis.apr_effective_pct == pytest.approx(20.53, abs=0.05)
+    assert analysis.apr_nominal_pct == pytest.approx(18.82, abs=0.05)
+    assert analysis.ai_summary is None
+    assert traces == []
+    svc_warnings = [
+        r
+        for r in caplog.records
+        if r.name == "app.services.case_service" and r.levelno == logging.WARNING
+    ]
+    assert len(svc_warnings) == 1
+    assert "RuntimeError" in svc_warnings[0].getMessage()
+    assert secret_msg not in caplog.text
+
+    # (b) No API key -> cached/deterministic path logs NO warning from app.services.case_service
+    caplog.clear()
+    nokey_cfg = AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_EXTRACTION="")
+    with caplog.at_level(logging.WARNING, logger="app.services.case_service"):
+        analysis_nokey, _, _ = _build_analysis_and_findings(
+            case=case,
+            extraction=fb.extraction,
+            analysis_version=1,
+            include_ai_summary=True,
+            config=nokey_cfg,
+        )
+    assert analysis_nokey.apr_effective_pct == pytest.approx(20.53, abs=0.05)
+    assert not [r for r in caplog.records if r.name == "app.services.case_service"]

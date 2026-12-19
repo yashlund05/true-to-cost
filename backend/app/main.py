@@ -330,8 +330,8 @@ def create_app() -> FastAPI:
         cfg: Annotated[AppConfig, Depends(get_app_config)],
         svc: Annotated[CaseService, Depends(_get_case_service)],
         limiter: Annotated[MultiTierRateLimiter, Depends(get_rate_limiter)],
-        file: list[UploadFile] = File(...),
-        doc_type: list[DocumentType] = Form(...),
+        file: Annotated[list[UploadFile], File()],
+        doc_type: Annotated[list[DocumentType], Form()],
     ) -> UploadDocumentsResponse:
         case, session = auth
         enforce_rate_limit(request, "upload", limiter, session_key=token_hash_prefix(session.token_hash))

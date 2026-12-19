@@ -212,7 +212,7 @@ def calculate_monthly_irr(
     # converge cleanly to IEEE-754 double precision while keeping tolerance <= 1e-10.
     f_tol = max(tolerance, 1e-14 * scale)
 
-    lo, hi, f_lo, f_hi = _find_sign_bracket(flows)
+    lo, hi, f_lo, _ = _find_sign_bracket(flows)
     if lo == hi:
         if not math.isfinite(lo) or lo <= -1.0:
             raise ValueError(f"Computed monthly IRR must be finite and > -1.0, got {lo!r}")
@@ -235,7 +235,6 @@ def calculate_monthly_irr(
             f_lo = f
         else:
             hi = r
-            f_hi = f
 
         df = npv_derivative(r, flows)
         candidate: float | None = None
