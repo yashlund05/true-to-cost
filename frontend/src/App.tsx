@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { AuditDrawer } from './components/AuditDrawer';
 import { DashboardView } from './components/DashboardView';
@@ -41,6 +41,7 @@ export function App() {
   const [hydrating, setHydrating] = useState(true);
   const [banner, setBanner] = useState<BannerMessage | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
+  const staleRefreshInFlightRef = useRef(false);
   const [evidenceState, setEvidenceState] = useState<{
     ref: SourceRef;
     label: string;
@@ -69,19 +70,78 @@ export function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  const refreshCase = useCallback(async (caseId: string): Promise<CaseDetailResponse> => {
+    const detail = await api.getCase(caseId);
+    setActiveCase(detail);
+    return detail;
+  }, []);
+
   const reportError = useCallback(
-    (err: unknown, context: string) => {
+    (err: unknown, context: string, failingCaseId?: string) => {
       if (err instanceof ApiError) {
-        setBanner({
-          kind: 'error',
-          title: `${context} failed (HTTP ${err.status} · ${err.code})`,
-          detail: err.message,
-        });
         if (err.status === 401) {
+          setBanner({
+            kind: 'error',
+            title: `${context} failed (HTTP ${err.status} · ${err.code})`,
+            detail: err.message,
+          });
           clearCaseSession();
           setActiveCase(null);
           navigate('dashboard', true);
+          return;
         }
+        if (err.status === 409 && err.code === 'STALE_EXTRACTION_VERSION') {
+          const bannerMsg: BannerMessage = {
+            kind: 'error',
+            title: `${context} failed (HTTP 409 · ${err.code})`,
+            detail:
+              'Your extraction was out of date and has been reloaded with the latest version. Review your changes and save again.',
+          };
+          if (failingCaseId && !staleRefreshInFlightRef.current) {
+            staleRefreshInFlightRef.current = true;
+            void (async () => {
+              try {
+                await refreshCase(failingCaseId);
+              } catch {
+                // Keep stale-version guidance visible even if reload fails
+              } finally {
+                staleRefreshInFlightRef.current = false;
+              }
+              setBanner(bannerMsg);
+            })();
+            return;
+          }
+          setBanner(bannerMsg);
+          return;
+        }
+
+        let detail = err.message;
+        if (err.code === 'NETWORK_TIMEOUT') {
+          detail =
+            'The server is still working; wait a moment and refresh the case before retrying.';
+        } else if (err.status === 429) {
+          detail = err.retryAfterSeconds
+            ? `Too many requests. Try again in ${err.retryAfterSeconds} seconds.`
+            : 'Too many requests. Please wait a moment and try again.';
+        } else if (err.status === 403 && err.code === 'APPROVAL_REQUIRED') {
+          detail = 'Drafting is locked until you confirm findings on the Borrower Approval tab.';
+        } else if (err.status === 502 && err.code === 'GEMINI_UNAVAILABLE') {
+          detail =
+            'Live Gemini is currently unavailable. Retry in a moment or load Synthetic Case A.';
+        } else if (err.status === 400 && err.code === 'NO_DOCUMENTS') {
+          detail = 'Upload at least one loan document on Step 1 before running extraction.';
+        } else if (err.status === 400 && err.code === 'NO_EXTRACTION') {
+          detail = 'Run document extraction on Step 1 or Step 2 before continuing.';
+        }
+
+        setBanner({
+          kind: 'error',
+          title:
+            err.status > 0
+              ? `${context} failed (HTTP ${err.status} · ${err.code})`
+              : `${context} failed (${err.code})`,
+          detail,
+        });
         return;
       }
       setBanner({
@@ -90,14 +150,8 @@ export function App() {
         detail: err instanceof Error ? err.message : 'Unexpected network error.',
       });
     },
-    [navigate],
+    [navigate, refreshCase],
   );
-
-  const refreshCase = useCallback(async (caseId: string): Promise<CaseDetailResponse> => {
-    const detail = await api.getCase(caseId);
-    setActiveCase(detail);
-    return detail;
-  }, []);
 
   // Load health probe and hydrate existing sessionStorage case on mount
   useEffect(() => {
@@ -172,7 +226,7 @@ export function App() {
         detail: `${items.length} file${items.length === 1 ? '' : 's'} validated and stored.`,
       });
     } catch (err) {
-      reportError(err, 'Upload documents');
+      reportError(err, 'Upload documents', caseId);
       throw err;
     } finally {
       setBusy(false);
@@ -192,7 +246,7 @@ export function App() {
         detail: `Structured fields extracted in ${res.elapsed_ms} ms (mode: ${res.mode}).`,
       });
     } catch (err) {
-      reportError(err, 'Document extraction');
+      reportError(err, 'Document extraction', caseId);
     } finally {
       setBusy(false);
     }
@@ -225,11 +279,12 @@ export function App() {
 
   async function handleSaveExtraction(payload: PatchExtractionPayload): Promise<void> {
     if (!activeCase) return;
+    const targetCaseId = activeCase.case_id;
     setBusy(true);
     setBanner(null);
     try {
-      const res = await api.patchExtraction(activeCase.case_id, payload);
-      await refreshCase(activeCase.case_id);
+      const res = await api.patchExtraction(targetCaseId, payload);
+      await refreshCase(targetCaseId);
       setBanner({
         kind: 'success',
         title: `Saved extraction v${res.extraction_version}`,
@@ -240,7 +295,7 @@ export function App() {
             : 'Extraction updates persisted.',
       });
     } catch (err) {
-      reportError(err, 'Save extraction');
+      reportError(err, 'Save extraction', targetCaseId);
     } finally {
       setBusy(false);
     }
@@ -248,11 +303,12 @@ export function App() {
 
   async function handleAnalyze(): Promise<void> {
     if (!activeCase) return;
+    const targetCaseId = activeCase.case_id;
     setBusy(true);
     setBanner(null);
     try {
-      const res = await api.analyze(activeCase.case_id, true);
-      await refreshCase(activeCase.case_id);
+      const res = await api.analyze(targetCaseId, true);
+      await refreshCase(targetCaseId);
       navigate(3);
       setBanner({
         kind: 'success',
@@ -260,7 +316,7 @@ export function App() {
         detail: `Deterministic Python APR engine finished (${res.findings.length} findings, ${res.tool_call_traces.length} tool trace${res.tool_call_traces.length === 1 ? '' : 's'}).`,
       });
     } catch (err) {
-      reportError(err, 'Deterministic analysis');
+      reportError(err, 'Deterministic analysis', targetCaseId);
     } finally {
       setBusy(false);
     }
@@ -270,12 +326,13 @@ export function App() {
     payload: PatchExtractionPayload,
   ): Promise<boolean> {
     if (!activeCase) return false;
+    const targetCaseId = activeCase.case_id;
     setBusy(true);
     setBanner(null);
     try {
-      await api.patchExtraction(activeCase.case_id, payload);
-      const res = await api.analyze(activeCase.case_id, true);
-      await refreshCase(activeCase.case_id);
+      await api.patchExtraction(targetCaseId, payload);
+      const res = await api.analyze(targetCaseId, true);
+      await refreshCase(targetCaseId);
       setBanner({
         kind: 'success',
         title: `Eligibility re-evaluated (${res.analysis.eligibility.eligibility_status})`,
@@ -283,7 +340,7 @@ export function App() {
       });
       return true;
     } catch (err) {
-      reportError(err, 'Re-evaluate eligibility');
+      reportError(err, 'Re-evaluate eligibility', targetCaseId);
       return false;
     } finally {
       setBusy(false);
@@ -297,18 +354,19 @@ export function App() {
     borrower_name?: string;
   }): Promise<void> {
     if (!activeCase) return;
+    const targetCaseId = activeCase.case_id;
     setBusy(true);
     setBanner(null);
     try {
-      const res = await api.submitApprovals(activeCase.case_id, payload);
-      await refreshCase(activeCase.case_id);
+      const res = await api.submitApprovals(targetCaseId, payload);
+      await refreshCase(targetCaseId);
       setBanner({
         kind: 'success',
         title: 'Explicit approval recorded',
         detail: `${res.approval.approved_finding_ids.length} finding(s) approved for Analysis v${res.approval.analysis_version}. Drafting is now unlocked.`,
       });
     } catch (err) {
-      reportError(err, 'Record approval');
+      reportError(err, 'Record approval', targetCaseId);
     } finally {
       setBusy(false);
     }
@@ -319,22 +377,23 @@ export function App() {
     findingIds: string[],
   ): Promise<void> {
     if (!activeCase) return;
+    const targetCaseId = activeCase.case_id;
     setBusy(true);
     setBanner(null);
     try {
-      const res = await api.generateDraft(activeCase.case_id, {
+      const res = await api.generateDraft(targetCaseId, {
         draft_type: draftType,
         finding_ids: findingIds,
         tone: 'formal_borrower',
       });
-      await refreshCase(activeCase.case_id);
+      await refreshCase(targetCaseId);
       setBanner({
         kind: 'success',
         title: 'Draft generated',
         detail: `${res.draft.draft_type} created (${res.draft.draft_mode}).`,
       });
     } catch (err) {
-      reportError(err, 'Generate draft');
+      reportError(err, 'Generate draft', targetCaseId);
     } finally {
       setBusy(false);
     }
@@ -345,10 +404,11 @@ export function App() {
     format: 'pdf' | 'docx',
   ): Promise<void> {
     if (!activeCase) return;
+    const targetCaseId = activeCase.case_id;
     let objectUrl: string | null = null;
     try {
       const { blob, filename } = await api.downloadDraft(
-        activeCase.case_id,
+        targetCaseId,
         draftId,
         format,
       );
@@ -360,7 +420,7 @@ export function App() {
       a.click();
       document.body.removeChild(a);
     } catch (err) {
-      reportError(err, 'Download draft');
+      reportError(err, 'Download draft', targetCaseId);
     } finally {
       if (objectUrl) {
         const urlToRevoke = objectUrl;
@@ -426,7 +486,7 @@ export function App() {
             busy={busy}
             onCreateCase={handleCreateCase}
             onUploadDocuments={handleUploadDocuments}
-            onExtract={(id) => handleExtract(id, false)}
+            onExtract={(id, forceReextract) => handleExtract(id, Boolean(forceReextract))}
             onLoadSample={handleLoadSample}
             onGoToReading={() => navigate(2)}
           />

@@ -99,7 +99,10 @@ class AppConfig(BaseSettings):
 
     @property
     def gemini_configured(self) -> bool:
-        return self.gemini_api_key.strip() not in _PLACEHOLDER_KEYS
+        return (
+            self.gemini_api_key.strip() not in _PLACEHOLDER_KEYS
+            and bool(self.gemini_model_extraction.strip())
+        )
 
     @property
     def effective_storage_mode(self) -> str:

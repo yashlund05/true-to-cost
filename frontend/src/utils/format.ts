@@ -142,13 +142,27 @@ export const ALLOWED_UPLOAD_TYPES: Record<DocumentType, string[]> = {
   screenshot: ['image/png', 'image/jpeg'],
 };
 
+export const ALLOWED_UPLOAD_EXTENSIONS: Record<DocumentType, string[]> = {
+  kfs: ['.pdf', '.png', '.jpg', '.jpeg'],
+  statement: ['.pdf', '.png', '.jpg', '.jpeg'],
+  screenshot: ['.png', '.jpg', '.jpeg'],
+};
+
 export const MAX_UPLOAD_MB = 10;
 
 export function validateClientFile(docType: DocumentType, file: File): string | null {
-  const allowed = ALLOWED_UPLOAD_TYPES[docType];
-  if (!allowed.includes(file.type)) {
-    const allowedLabels = docType === 'screenshot' ? 'PNG or JPEG' : 'PDF, PNG, or JPEG';
-    return `Unsupported file type (${file.type || 'unknown'}). Upload ${allowedLabels}.`;
+  const allowedLabels = docType === 'screenshot' ? 'PNG or JPEG' : 'PDF, PNG, or JPEG';
+  if (file.type) {
+    if (!ALLOWED_UPLOAD_TYPES[docType].includes(file.type)) {
+      return `Unsupported file type (${file.type}). Upload ${allowedLabels}.`;
+    }
+  } else {
+    const lowerName = file.name.toLowerCase();
+    const lastDot = lowerName.lastIndexOf('.');
+    const ext = lastDot > 0 ? lowerName.slice(lastDot) : '';
+    if (!ALLOWED_UPLOAD_EXTENSIONS[docType].includes(ext)) {
+      return `Unsupported file type (${ext || 'unknown'}). Upload ${allowedLabels}.`;
+    }
   }
   if (file.size === 0) {
     return 'Selected file is empty.';

@@ -27,7 +27,7 @@ interface UploadStepProps {
     caseId: string,
     items: Array<{ docType: DocumentType; file: File }>,
   ) => Promise<void>;
-  onExtract: (caseId: string) => Promise<void>;
+  onExtract: (caseId: string, forceReextract?: boolean) => Promise<void>;
   onLoadSample: () => Promise<void>;
   onGoToReading: () => void;
 }
@@ -127,6 +127,7 @@ export function UploadStep({
 
     try {
       let caseId = activeCase?.case_id;
+      const hadExistingExtraction = Boolean(activeCase?.extraction);
       if (!caseId) {
         setUploadStage('creating');
         caseId = await onCreateCase(caseTitle.trim() || 'Loan Audit Case');
@@ -140,7 +141,7 @@ export function UploadStep({
 
       if (items.length > 0 || uploadedDocs.length > 0) {
         setUploadStage('extracting');
-        await onExtract(caseId);
+        await onExtract(caseId, items.length > 0 && hadExistingExtraction);
       }
     } finally {
       setUploadStage('idle');
@@ -504,6 +505,15 @@ export function UploadStep({
                 For an accurate APR audit, attach both the{' '}
                 <strong>Key Facts Statement (KFS)</strong> and the <strong>Bank Statement</strong>.
                 You can still proceed to test extraction with partial documents.
+              </p>
+            </div>
+          )}
+          {Boolean(activeCase?.extraction) && hasAnyStaged && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <p>
+                Replacing documents will re-run extraction and overwrite manual field edits. Re-run
+                analysis afterward to update findings (which marks prior approvals stale).
               </p>
             </div>
           )}

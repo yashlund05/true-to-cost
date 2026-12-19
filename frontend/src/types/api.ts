@@ -282,6 +282,7 @@ export interface CaseDetailResponse {
   title?: string | null;
   status: CaseStatus;
   mode: ExecutionMode;
+  storage_mode?: string;
   synthetic_badge?: string | null;
   created_at: string;
   updated_at: string;
@@ -299,6 +300,7 @@ export interface CreateCaseResponse {
   case_id: string;
   status: CaseStatus;
   mode: ExecutionMode;
+  storage_mode?: string;
   created_at: string;
   session_token?: string;
   expires_at: string;
@@ -308,6 +310,7 @@ export interface SampleCaseResponse {
   case_id: string;
   status: CaseStatus;
   mode: ExecutionMode;
+  storage_mode?: string;
   synthetic_badge?: string;
   case_key: string;
   session_token?: string;
@@ -389,6 +392,7 @@ export interface HealthResponse {
   version: string;
   app_env: string;
   storage_mode: string;
+  durable?: boolean;
   gemini_configured: boolean;
   demo_fallback_enabled: boolean;
   timestamp: string;

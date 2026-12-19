@@ -25,6 +25,7 @@ export class ApiError extends Error {
   code: string;
   details?: Record<string, unknown>;
   requestId?: string;
+  retryAfterSeconds?: number;
 
   constructor(
     status: number,
@@ -32,6 +33,7 @@ export class ApiError extends Error {
     message: string,
     details?: Record<string, unknown>,
     requestId?: string,
+    retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -39,6 +41,7 @@ export class ApiError extends Error {
     this.code = code;
     this.details = details;
     this.requestId = requestId;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -96,8 +99,36 @@ function buildHeaders(extra?: Record<string, string>): HeadersInit {
   return headers;
 }
 
+const MAX_RETRY_AFTER_SECONDS = 3_600;
+const REQUEST_TIMEOUT_MS = 15_000;
+const AI_LONG_TIMEOUT_MS = 90_000;
+const DRAFT_UPLOAD_TIMEOUT_MS = 60_000;
+const TIMEOUT_USER_MESSAGE =
+  'The server is still working; wait a moment and refresh the case before retrying.';
+
+function parseRetryAfterSeconds(
+  headerVal: string | null,
+  details?: Record<string, unknown>,
+): number | undefined {
+  if (headerVal !== null) {
+    const match = /^\s*(\d+)\s*$/.exec(headerVal);
+    if (match?.[1]) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && Number.isInteger(n) && n > 0) {
+        return Math.min(n, MAX_RETRY_AFTER_SECONDS);
+      }
+    }
+  }
+  const raw = details?.retry_after_seconds;
+  if (typeof raw === 'number' && Number.isFinite(raw) && Number.isInteger(raw) && raw > 0) {
+    return Math.min(raw, MAX_RETRY_AFTER_SECONDS);
+  }
+  return undefined;
+}
+
 async function parseErrorResponse(res: Response): Promise<ApiError> {
   const fallbackMessage = res.statusText || `Request failed with HTTP ${res.status}`;
+  const retryHeader = res.headers.get('Retry-After');
   try {
     const body = (await res.json()) as Partial<ApiErrorEnvelope> & { detail?: unknown };
     if (body && typeof body === 'object' && body.error && typeof body.error === 'object') {
@@ -107,10 +138,18 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
         body.error.message || fallbackMessage,
         body.error.details,
         body.error.request_id,
+        parseRetryAfterSeconds(retryHeader, body.error.details),
       );
     }
     if (body && typeof body.detail === 'string') {
-      return new ApiError(res.status, `HTTP_${res.status}`, body.detail);
+      return new ApiError(
+        res.status,
+        `HTTP_${res.status}`,
+        body.detail,
+        undefined,
+        undefined,
+        parseRetryAfterSeconds(retryHeader),
+      );
     }
     if (body && body.detail && typeof body.detail === 'object') {
       const detailObj = body.detail as Record<string, unknown>;
@@ -119,12 +158,21 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
         String(detailObj.code || `HTTP_${res.status}`),
         String(detailObj.message || fallbackMessage),
         detailObj,
+        undefined,
+        parseRetryAfterSeconds(retryHeader, detailObj),
       );
     }
   } catch {
     // Non-JSON error body
   }
-  return new ApiError(res.status, `HTTP_${res.status}`, fallbackMessage);
+  return new ApiError(
+    res.status,
+    `HTTP_${res.status}`,
+    fallbackMessage,
+    undefined,
+    undefined,
+    parseRetryAfterSeconds(retryHeader),
+  );
 }
 
 function parseFilenameFromDisposition(
@@ -144,9 +192,11 @@ function parseFilenameFromDisposition(
   return match?.[1]?.trim() || fallback;
 }
 
-const REQUEST_TIMEOUT_MS = 15_000;
-
-async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function requestJson<T>(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<T> {
   const isFormData = init.body instanceof FormData;
   const headers = buildHeaders(
     isFormData ? undefined : { 'Content-Type': 'application/json' },
@@ -162,7 +212,7 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
       externalSignal.addEventListener('abort', onExternalAbort, { once: true });
     }
   }
-  const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
 
   let response: Response;
   try {
@@ -177,11 +227,7 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new ApiError(
-        0,
-        'NETWORK_TIMEOUT',
-        'Request timed out while contacting the backend API.',
-      );
+      throw new ApiError(0, 'NETWORK_TIMEOUT', TIMEOUT_USER_MESSAGE);
     }
     throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the backend API.');
   } finally {
@@ -250,6 +296,7 @@ export const api = {
         method: 'POST',
         body: form,
       },
+      DRAFT_UPLOAD_TIMEOUT_MS,
     );
   },
 
@@ -260,6 +307,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ force_reextract: forceReextract }),
       },
+      AI_LONG_TIMEOUT_MS,
     );
   },
 
@@ -283,6 +331,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ include_ai_summary: includeAiSummary }),
       },
+      AI_LONG_TIMEOUT_MS,
     );
   },
 
@@ -306,6 +355,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
+      DRAFT_UPLOAD_TIMEOUT_MS,
     );
   },
 
@@ -330,11 +380,7 @@ export const api = {
       );
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
-        throw new ApiError(
-          0,
-          'NETWORK_TIMEOUT',
-          'Request timed out while contacting the backend API.',
-        );
+        throw new ApiError(0, 'NETWORK_TIMEOUT', TIMEOUT_USER_MESSAGE);
       }
       throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the backend API.');
     } finally {
