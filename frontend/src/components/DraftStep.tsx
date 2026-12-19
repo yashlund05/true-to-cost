@@ -208,59 +208,61 @@ export function DraftStep({
         )}
       </div>
 
-      {subTab === 'approve' && (
-        <ApprovalGatePanel
-          activeCase={activeCase}
-          activeFindings={activeFindings}
-          decisions={decisions}
-          confirmedAccuracy={confirmedAccuracy}
-          borrowerName={borrowerName}
-          hasValidApproval={hasValidApproval}
-          busy={busy}
-          onSetDecision={(id, choice) => setDecisions((prev) => ({ ...prev, [id]: choice }))}
-          onApproveAll={() => {
-            const all: Record<string, 'approve' | 'reject'> = {};
-            activeFindings.forEach((f) => {
-              all[f.finding_id] = 'approve';
-            });
-            setDecisions(all);
-          }}
-          onConfirmedAccuracyChange={setConfirmedAccuracy}
-          onBorrowerNameChange={setBorrowerName}
-          onSubmitApproval={handleSaveApproval}
-          onTest403Gate={() =>
-            onGenerateDraft(
-              'bank_grievance',
-              selectedApprovedIds.length > 0
-                ? selectedApprovedIds
-                : activeFindings.slice(0, 1).map((f) => f.finding_id),
-            )
-          }
-        />
-      )}
+      <div key={subTab} className="tab-panel-enter">
+        {subTab === 'approve' && (
+          <ApprovalGatePanel
+            activeCase={activeCase}
+            activeFindings={activeFindings}
+            decisions={decisions}
+            confirmedAccuracy={confirmedAccuracy}
+            borrowerName={borrowerName}
+            hasValidApproval={hasValidApproval}
+            busy={busy}
+            onSetDecision={(id, choice) => setDecisions((prev) => ({ ...prev, [id]: choice }))}
+            onApproveAll={() => {
+              const all: Record<string, 'approve' | 'reject'> = {};
+              activeFindings.forEach((f) => {
+                all[f.finding_id] = 'approve';
+              });
+              setDecisions(all);
+            }}
+            onConfirmedAccuracyChange={setConfirmedAccuracy}
+            onBorrowerNameChange={setBorrowerName}
+            onSubmitApproval={handleSaveApproval}
+            onTest403Gate={() =>
+              onGenerateDraft(
+                'bank_grievance',
+                selectedApprovedIds.length > 0
+                  ? selectedApprovedIds
+                  : activeFindings.slice(0, 1).map((f) => f.finding_id),
+              )
+            }
+          />
+        )}
 
-      {subTab === 'eligibility' && (
-        <EligibilityPanel
-          eligibility={analysis?.eligibility}
-          gc={gc}
-          hasExtraction={Boolean(extraction)}
-          hasValidApproval={hasValidApproval}
-          busy={busy}
-          onChange={setGc}
-          onSaveAndReevaluate={handleEvaluateEligibility}
-        />
-      )}
+        {subTab === 'eligibility' && (
+          <EligibilityPanel
+            eligibility={analysis?.eligibility}
+            gc={gc}
+            hasExtraction={Boolean(extraction)}
+            hasValidApproval={hasValidApproval}
+            busy={busy}
+            onChange={setGc}
+            onSaveAndReevaluate={handleEvaluateEligibility}
+          />
+        )}
 
-      {subTab === 'drafts' && (
-        <DraftPreviewPanel
-          activeCase={activeCase}
-          hasValidApproval={hasValidApproval}
-          draftLockReason={draftLockReason}
-          busy={busy}
-          onGenerateDraft={onGenerateDraft}
-          onDownloadDraft={onDownloadDraft}
-        />
-      )}
+        {subTab === 'drafts' && (
+          <DraftPreviewPanel
+            activeCase={activeCase}
+            hasValidApproval={hasValidApproval}
+            draftLockReason={draftLockReason}
+            busy={busy}
+            onGenerateDraft={onGenerateDraft}
+            onDownloadDraft={onDownloadDraft}
+          />
+        )}
+      </div>
     </div>
   );
 }
