@@ -17,7 +17,17 @@ import {
 import type { CaseDetailResponse, DocumentType } from '../types/api';
 import { formatBytes, validateClientFile } from '../utils/format';
 import { Badge } from './Badge';
-import { Button, Card, CardBody, CardFooter, CardHeader, FormField, Input } from './ui';
+import {
+  Button,
+  Card,
+  CardBody,
+  CardFooter,
+  CardHeader,
+  FormField,
+  Input,
+  ParallaxHeroBg,
+  StaggerItem,
+} from './ui';
 
 interface UploadStepProps {
   activeCase: CaseDetailResponse | null;
@@ -163,14 +173,9 @@ export function UploadStep({
 
   return (
     <div className="space-y-6">
-      {/* Top Midnight-Navy Architectural Banner + Synthetic Demo Quick-Start */}
+      {/* Top Midnight-Navy Architectural Banner with Subtle Parallax */}
       <section className="relative overflow-hidden rounded-3xl border border-navy-800 bg-navy-950 p-6 text-white shadow-elevated sm:p-7">
-        <img
-          src="/images/hero-banner.jpg"
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-70"
-        />
+        <ParallaxHeroBg src="/images/hero-banner.jpg" className="opacity-70" />
         <div className="absolute inset-0 bg-gradient-to-r from-[#0B1B36]/95 via-[#0B1B36]/80 to-[#0B1B36]/55" />
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-2xl space-y-2.5">
@@ -283,12 +288,12 @@ export function UploadStep({
             </div>
           </div>
 
-          {/* Upload Progress Banner */}
+          {/* Honest Indeterminate Upload / Processing Banner (no fabricated percentages) */}
           {busy && uploadStage !== 'idle' && (
             <div
               role="status"
               aria-live="polite"
-              className="rounded-xl border border-teal-200 bg-teal-50/70 p-4"
+              className="alert-enter rounded-xl border border-teal-200 bg-teal-50/70 p-4"
             >
               <div className="flex items-center justify-between gap-2 text-xs font-semibold text-teal-900">
                 <span>
@@ -296,35 +301,25 @@ export function UploadStep({
                     ? 'Creating secure case session…'
                     : uploadStage === 'uploading'
                       ? 'Validating and uploading documents…'
-                      : 'Running multimodal extraction…'}
+                      : 'Running document extraction…'}
                 </span>
                 <span className="tabular-nums font-mono text-[11px] text-teal-700">
                   {uploadStage === 'creating'
-                    ? '1 / 3'
+                    ? 'Step 1 of 3'
                     : uploadStage === 'uploading'
-                      ? '2 / 3'
-                      : '3 / 3'}
+                      ? 'Step 2 of 3'
+                      : 'Step 3 of 3'}
                 </span>
               </div>
               <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-teal-100">
-                <div
-                  className="h-full rounded-full bg-teal-600 transition-all duration-300"
-                  style={{
-                    width:
-                      uploadStage === 'creating'
-                        ? '28%'
-                        : uploadStage === 'uploading'
-                          ? '62%'
-                          : '90%',
-                  }}
-                />
+                <div className="gold-pill-gradient indeterminate-bar h-full w-1/3 rounded-full" />
               </div>
             </div>
           )}
 
           {/* 3 Separate Document Upload Zones */}
           <div className="space-y-3.5">
-            {ZONES.map((zone) => {
+            {ZONES.map((zone, zoneIdx) => {
               const Icon = zone.icon;
               const staged = selectedFiles[zone.docType];
               const existing = uploadedDocs.filter((d) => d.doc_type === zone.docType);
@@ -333,8 +328,8 @@ export function UploadStep({
               const hasFile = Boolean(staged) || existing.length > 0;
 
               return (
+                <StaggerItem key={zone.docType} index={zoneIdx} stepMs={60}>
                 <div
-                  key={zone.docType}
                   onDragOver={(e) => {
                     e.preventDefault();
                     setDraggingZone(zone.docType);
@@ -352,8 +347,8 @@ export function UploadStep({
                       : isDragging
                         ? 'border-teal-500 bg-teal-50/60 ring-2 ring-teal-500/20'
                         : hasFile
-                          ? 'border-emerald-200 bg-white shadow-card'
-                          : 'border-dashed border-line-strong bg-surface-subtle hover:border-teal-400 hover:bg-white'
+                          ? 'paper-depth-hover border-emerald-200 bg-white shadow-card'
+                          : 'paper-depth-hover border-dashed border-line-strong bg-surface-subtle hover:border-teal-400 hover:bg-white'
                   }`}
                 >
                   <input
@@ -393,7 +388,7 @@ export function UploadStep({
                     {/* Right: Interactive Drop / File Status Box (Ref 1 style) */}
                     <div className="w-full lg:w-[400px] lg:shrink-0">
                       {staged ? (
-                        <div className="overflow-hidden rounded-xl border border-teal-200 bg-teal-50/40">
+                        <div className="alert-enter overflow-hidden rounded-xl border border-teal-200 bg-teal-50/40">
                           <div className="flex items-center justify-between gap-3 px-4 py-3">
                             <div className="min-w-0">
                               <p className="truncate text-xs font-semibold text-navy-950">
@@ -485,7 +480,7 @@ export function UploadStep({
                       {error && (
                         <div
                           role="alert"
-                          className="mt-2 flex items-start gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-800"
+                          className="alert-enter mt-2 flex items-start gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-800"
                         >
                           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" />
                           <span>{error}</span>
@@ -494,6 +489,7 @@ export function UploadStep({
                     </div>
                   </div>
                 </div>
+                </StaggerItem>
               );
             })}
           </div>
