@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -7,6 +7,7 @@ import {
   Link2,
   ShieldCheck,
 } from 'lucide-react';
+import { api } from '../services/api';
 import type { CaseDetailResponse, HealthResponse, SourceRef } from '../types/api';
 import { docTypeLabel, formatDateTime, shortHash, verifyChainLinkage } from '../utils/format';
 import { Badge } from './Badge';
@@ -23,6 +24,42 @@ type AuditTab = 'events' | 'traces' | 'sources';
 
 export function AuditDrawer({ open, activeCase, health, onClose }: AuditDrawerProps) {
   const [tab, setTab] = useState<AuditTab>('events');
+  const [auditVerify, setAuditVerify] = useState<
+    | { status: 'idle' }
+    | { status: 'loading' }
+    | { status: 'verified' }
+    | { status: 'invalid'; error: string | null }
+    | { status: 'error' }
+  >({ status: 'idle' });
+
+  const caseId = activeCase?.case_id ?? null;
+  const eventCount = activeCase?.audit_events.length ?? 0;
+
+  useEffect(() => {
+    if (!open || !caseId) {
+      setAuditVerify({ status: 'idle' });
+      return;
+    }
+    let cancelled = false;
+    setAuditVerify({ status: 'loading' });
+    api
+      .getAudit(caseId)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.chain_valid) {
+          setAuditVerify({ status: 'verified' });
+        } else {
+          setAuditVerify({ status: 'invalid', error: res.error });
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setAuditVerify({ status: 'error' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, caseId, eventCount]);
 
   const sourceRefs = useMemo<Array<{ ref: SourceRef; label: string }>>(() => {
     if (!activeCase) return [];
@@ -70,27 +107,61 @@ export function AuditDrawer({ open, activeCase, health, onClose }: AuditDrawerPr
           <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs">
-                {chainCheck.valid ? (
+                {auditVerify.status === 'verified' ? (
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                ) : (
+                ) : auditVerify.status === 'invalid' ? (
                   <AlertTriangle className="h-4 w-4 text-rose-600" />
+                ) : auditVerify.status === 'error' ? (
+                  <AlertTriangle className="h-4 w-4 text-amber-600" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4 text-slate-500" />
                 )}
                 <span
                   className={
-                    chainCheck.valid
+                    auditVerify.status === 'verified'
                       ? 'font-semibold text-emerald-800'
-                      : 'font-semibold text-rose-800'
+                      : auditVerify.status === 'invalid'
+                        ? 'font-semibold text-rose-800'
+                        : auditVerify.status === 'error'
+                          ? 'font-semibold text-amber-800'
+                          : 'font-semibold text-slate-700'
                   }
                 >
-                  {chainCheck.valid ? 'Hash Chain Verified' : 'Chain Integrity Alert'}
+                  {auditVerify.status === 'verified'
+                    ? 'Hash chain verified by server'
+                    : auditVerify.status === 'invalid'
+                      ? 'Chain Integrity Alert'
+                      : auditVerify.status === 'error'
+                        ? 'Linkage check only: hashes not verified in this view'
+                        : 'Verifying...'}
                 </span>
               </div>
-              <Badge variant={chainCheck.valid ? 'emerald' : 'rose'}>
-                <Link2 className="h-3 w-3" />
-                SHA-256
-              </Badge>
+              {auditVerify.status === 'verified' ? (
+                <Badge variant="emerald">
+                  <Link2 className="h-3 w-3" />
+                  SHA-256
+                </Badge>
+              ) : auditVerify.status === 'invalid' ? (
+                <Badge variant="rose">
+                  <Link2 className="h-3 w-3" />
+                  Invalid
+                </Badge>
+              ) : auditVerify.status === 'error' ? (
+                <Badge variant="amber">
+                  <Link2 className="h-3 w-3" />
+                  Linkage only
+                </Badge>
+              ) : null}
             </div>
-            <p className="mt-1 text-[11px] text-slate-600">{chainCheck.reason}</p>
+            <p className="mt-1 text-[11px] text-slate-600">
+              {auditVerify.status === 'verified'
+                ? `Server verified SHA-256 hash chain across ${events.length} event${events.length === 1 ? '' : 's'}.`
+                : auditVerify.status === 'invalid'
+                  ? auditVerify.error || 'Server detected an audit hash-chain mismatch.'
+                  : auditVerify.status === 'error'
+                    ? chainCheck.reason
+                    : 'Requesting server audit chain verification…'}
+            </p>
             {health && (
               <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10px] text-slate-500">
                 <span>storage: {health.storage_mode}</span>

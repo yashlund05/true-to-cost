@@ -3,6 +3,7 @@ import type {
   ApiErrorEnvelope,
   ApprovalRequestPayload,
   ApprovalResponse,
+  AuditResponse,
   CaseDetailResponse,
   CreateCaseResponse,
   DocumentType,
@@ -124,6 +125,23 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
     // Non-JSON error body
   }
   return new ApiError(res.status, `HTTP_${res.status}`, fallbackMessage);
+}
+
+function parseFilenameFromDisposition(
+  disposition: string | null,
+  fallback: string,
+): string {
+  if (!disposition) return fallback;
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;\s]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].replace(/["']/g, ''));
+    } catch {
+      return fallback;
+    }
+  }
+  const match = disposition.match(/filename="?([^";\r\n]+)"?/i);
+  return match?.[1]?.trim() || fallback;
 }
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -287,6 +305,70 @@ export const api = {
       {
         method: 'POST',
         body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  async downloadDraft(
+    caseId: string,
+    draftId: string,
+    format: 'pdf' | 'docx',
+  ): Promise<{ blob: Blob; filename: string }> {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+    let response: Response;
+    try {
+      response = await fetch(
+        `/api/cases/${encodeURIComponent(caseId)}/drafts/${encodeURIComponent(draftId)}/download?format=${encodeURIComponent(format)}`,
+        {
+          method: 'GET',
+          signal: controller.signal,
+          credentials: 'include',
+          headers: buildHeaders(),
+        },
+      );
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new ApiError(
+          0,
+          'NETWORK_TIMEOUT',
+          'Request timed out while contacting the backend API.',
+        );
+      }
+      throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the backend API.');
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+
+    if (!response.ok) {
+      throw await parseErrorResponse(response);
+    }
+
+    const filename = parseFilenameFromDisposition(
+      response.headers.get('Content-Disposition'),
+      `true-to-cost-${draftId}.${format}`,
+    );
+    const blob = await response.blob();
+    return { blob, filename };
+  },
+
+  getAudit(caseId: string): Promise<AuditResponse> {
+    return requestJson<AuditResponse>(
+      `/api/cases/${encodeURIComponent(caseId)}/audit`,
+      { method: 'GET' },
+    );
+  },
+
+  revokeSession(
+    caseId: string,
+    explicitToken?: string | null,
+  ): Promise<{ status: string; case_id: string }> {
+    return requestJson<{ status: string; case_id: string }>(
+      `/api/cases/${encodeURIComponent(caseId)}/auth/revoke`,
+      {
+        method: 'POST',
+        ...(explicitToken ? { headers: { 'X-Case-Session': explicitToken } } : {}),
       },
     );
   },

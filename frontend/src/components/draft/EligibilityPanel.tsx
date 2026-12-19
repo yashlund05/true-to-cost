@@ -13,6 +13,7 @@ interface EligibilityPanelProps {
   eligibility?: EligibilityDecision;
   gc: GrievanceContext;
   hasExtraction: boolean;
+  hasValidApproval: boolean;
   busy: boolean;
   onChange: (updater: (prev: GrievanceContext) => GrievanceContext) => void;
   onSaveAndReevaluate: () => Promise<void>;
@@ -48,6 +49,7 @@ export function EligibilityPanel({
   eligibility,
   gc,
   hasExtraction,
+  hasValidApproval,
   busy,
   onChange,
   onSaveAndReevaluate,
@@ -384,10 +386,17 @@ export function EligibilityPanel({
       </CardBody>
 
       <CardFooter>
-        <p className="text-[11px] text-slate-500">
-          Re-evaluating eligibility updates <code className="font-mono">extraction_version</code>{' '}
-          and refreshes deadlines from the backend engine.
-        </p>
+        <div className="space-y-1">
+          <p className="text-[11px] text-slate-500">
+            Re-evaluating eligibility updates <code className="font-mono">extraction_version</code>{' '}
+            and refreshes deadlines from the backend engine.
+          </p>
+          {hasValidApproval && (
+            <p className="text-[11px] font-medium text-amber-800">
+              Saving re-runs the analysis and clears your approval; you will confirm again.
+            </p>
+          )}
+        </div>
         <Button
           variant="navy"
           size="md"

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, FileText, Scale } from 'lucide-react';
 import type {
   CaseDetailResponse,
@@ -15,7 +15,7 @@ import { EligibilityPanel } from './draft/EligibilityPanel';
 interface DraftStepProps {
   activeCase: CaseDetailResponse;
   busy: boolean;
-  onSaveGrievanceAndReanalyze: (payload: PatchExtractionPayload) => Promise<void>;
+  onSaveGrievanceAndReanalyze: (payload: PatchExtractionPayload) => Promise<boolean>;
   onSubmitApprovals: (payload: {
     approved_finding_ids: string[];
     rejected_finding_ids: string[];
@@ -23,9 +23,26 @@ interface DraftStepProps {
     borrower_name?: string;
   }) => Promise<void>;
   onGenerateDraft: (draftType: DraftType, findingIds: string[]) => Promise<void>;
+  onDownloadDraft: (draftId: string, format: 'pdf' | 'docx') => Promise<void>;
 }
 
-type DraftSubTab = 'approve' | 'eligibility' | 'drafts';
+type DraftSubTab = 'eligibility' | 'approve' | 'drafts';
+
+function getDefaultSubTab(caseDetail: CaseDetailResponse): DraftSubTab {
+  const hasGrievanceDate = Boolean(
+    caseDetail.extraction?.grievance_context?.initial_grievance_date,
+  );
+  const hasValidApproval = Boolean(
+    caseDetail.approval &&
+      !caseDetail.approval.stale &&
+      caseDetail.analysis &&
+      !caseDetail.analysis.stale &&
+      caseDetail.approval.analysis_version === caseDetail.analysis.analysis_version &&
+      caseDetail.approval.approved_finding_ids.length > 0 &&
+      caseDetail.approval.confirmed_accuracy,
+  );
+  return hasGrievanceDate || hasValidApproval ? 'approve' : 'eligibility';
+}
 
 export function DraftStep({
   activeCase,
@@ -33,6 +50,7 @@ export function DraftStep({
   onSaveGrievanceAndReanalyze,
   onSubmitApprovals,
   onGenerateDraft,
+  onDownloadDraft,
 }: DraftStepProps) {
   const analysis = activeCase.analysis;
   const extraction = activeCase.extraction;
@@ -41,10 +59,18 @@ export function DraftStep({
     [activeCase.findings],
   );
 
-  const [subTab, setSubTab] = useState<DraftSubTab>('approve');
+  const [subTab, setSubTab] = useState<DraftSubTab>(() => getDefaultSubTab(activeCase));
+  const lastCaseIdRef = useRef<string>(activeCase.case_id);
   const [decisions, setDecisions] = useState<Record<string, 'approve' | 'reject'>>({});
   const [confirmedAccuracy, setConfirmedAccuracy] = useState(false);
   const [borrowerName, setBorrowerName] = useState('');
+
+  useEffect(() => {
+    if (lastCaseIdRef.current !== activeCase.case_id) {
+      lastCaseIdRef.current = activeCase.case_id;
+      setSubTab(getDefaultSubTab(activeCase));
+    }
+  }, [activeCase]);
 
   const [gc, setGc] = useState<GrievanceContext>({
     approached_re_first: null,
@@ -131,10 +157,13 @@ export function DraftStep({
 
   async function handleEvaluateEligibility() {
     if (!extraction) return;
-    await onSaveGrievanceAndReanalyze({
+    const ok = await onSaveGrievanceAndReanalyze({
       expected_extraction_version: extraction.extraction_version,
       grievance_context: gc,
     });
+    if (ok) {
+      setSubTab('approve');
+    }
   }
 
   return (
@@ -146,18 +175,18 @@ export function DraftStep({
           onChange={setSubTab}
           items={[
             {
+              id: 'eligibility',
+              label: '1. RB-IOS Eligibility',
+              icon: <Scale className="h-3.5 w-3.5" />,
+            },
+            {
               id: 'approve',
-              label: '1. Borrower Approval',
+              label: '2. Borrower Approval',
               count: activeFindings.length,
               icon: <CheckCircle2 className="h-3.5 w-3.5" />,
               badge: hasValidApproval ? (
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
               ) : undefined,
-            },
-            {
-              id: 'eligibility',
-              label: '2. RB-IOS Eligibility',
-              icon: <Scale className="h-3.5 w-3.5" />,
             },
             {
               id: 'drafts',
@@ -215,6 +244,7 @@ export function DraftStep({
           eligibility={analysis?.eligibility}
           gc={gc}
           hasExtraction={Boolean(extraction)}
+          hasValidApproval={hasValidApproval}
           busy={busy}
           onChange={setGc}
           onSaveAndReevaluate={handleEvaluateEligibility}
@@ -228,6 +258,7 @@ export function DraftStep({
           draftLockReason={draftLockReason}
           busy={busy}
           onGenerateDraft={onGenerateDraft}
+          onDownloadDraft={onDownloadDraft}
         />
       )}
     </div>

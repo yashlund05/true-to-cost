@@ -15,6 +15,7 @@ import {
   api,
   clearCaseSession,
   getStoredCaseId,
+  getStoredSessionToken,
 } from './services/api';
 import type {
   CaseDetailResponse,
@@ -267,8 +268,8 @@ export function App() {
 
   async function handleSaveGrievanceAndReanalyze(
     payload: PatchExtractionPayload,
-  ): Promise<void> {
-    if (!activeCase) return;
+  ): Promise<boolean> {
+    if (!activeCase) return false;
     setBusy(true);
     setBanner(null);
     try {
@@ -280,8 +281,10 @@ export function App() {
         title: `Eligibility re-evaluated (${res.analysis.eligibility.eligibility_status})`,
         detail: `Rule applied: ${res.analysis.eligibility.rule_applied} · draft_mode: ${res.analysis.eligibility.draft_mode}.`,
       });
+      return true;
     } catch (err) {
       reportError(err, 'Re-evaluate eligibility');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -337,7 +340,41 @@ export function App() {
     }
   }
 
+  async function handleDownloadDraft(
+    draftId: string,
+    format: 'pdf' | 'docx',
+  ): Promise<void> {
+    if (!activeCase) return;
+    let objectUrl: string | null = null;
+    try {
+      const { blob, filename } = await api.downloadDraft(
+        activeCase.case_id,
+        draftId,
+        format,
+      );
+      objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch (err) {
+      reportError(err, 'Download draft');
+    } finally {
+      if (objectUrl) {
+        const urlToRevoke = objectUrl;
+        window.setTimeout(() => URL.revokeObjectURL(urlToRevoke), 1000);
+      }
+    }
+  }
+
   function handleNewCase() {
+    const currentCaseId = activeCase?.case_id;
+    const currentToken = getStoredSessionToken();
+    if (currentCaseId) {
+      void api.revokeSession(currentCaseId, currentToken).catch(() => {});
+    }
     clearCaseSession();
     setActiveCase(null);
     setBanner(null);
@@ -417,6 +454,7 @@ export function App() {
             onSaveGrievanceAndReanalyze={handleSaveGrievanceAndReanalyze}
             onSubmitApprovals={handleSubmitApprovals}
             onGenerateDraft={handleGenerateDraft}
+            onDownloadDraft={handleDownloadDraft}
           />
         )}
       </main>

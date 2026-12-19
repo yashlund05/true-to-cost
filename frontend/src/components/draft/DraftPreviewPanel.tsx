@@ -25,6 +25,7 @@ interface DraftPreviewPanelProps {
   draftLockReason: string | null;
   busy: boolean;
   onGenerateDraft: (draftType: DraftType, findingIds: string[]) => Promise<void>;
+  onDownloadDraft: (draftId: string, format: 'pdf' | 'docx') => Promise<void>;
 }
 
 function eligibilityVariant(status: EligibilityStatus): BadgeVariant {
@@ -47,9 +48,11 @@ export function DraftPreviewPanel({
   draftLockReason,
   busy,
   onGenerateDraft,
+  onDownloadDraft,
 }: DraftPreviewPanelProps) {
   const [activeDraftTab, setActiveDraftTab] = useState<DraftType>('bank_grievance');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [downloadingFormat, setDownloadingFormat] = useState<'pdf' | 'docx' | null>(null);
 
   const latestBankDraft = [...activeCase.drafts]
     .reverse()
@@ -58,6 +61,16 @@ export function DraftPreviewPanel({
     .reverse()
     .find((d) => d.draft_type === 'rbi_ombudsman');
   const activeDraft = activeDraftTab === 'bank_grievance' ? latestBankDraft : latestRbiDraft;
+
+  async function handleDownload(format: 'pdf' | 'docx') {
+    if (!activeDraft?.draft_id || downloadingFormat !== null) return;
+    setDownloadingFormat(format);
+    try {
+      await onDownloadDraft(activeDraft.draft_id, format);
+    } finally {
+      setDownloadingFormat(null);
+    }
+  }
 
   async function handleCopyDraft(text: string, id: string) {
     try {
@@ -222,13 +235,35 @@ export function DraftPreviewPanel({
                   .TXT
                 </Button>
                 <Button
+                  variant="outline"
+                  size="sm"
+                  pill
+                  loading={downloadingFormat === 'pdf'}
+                  disabled={busy || downloadingFormat !== null || !activeDraft.draft_id}
+                  leftIcon={<Download className="h-3.5 w-3.5" />}
+                  onClick={() => void handleDownload('pdf')}
+                >
+                  Download PDF
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  pill
+                  loading={downloadingFormat === 'docx'}
+                  disabled={busy || downloadingFormat !== null || !activeDraft.draft_id}
+                  leftIcon={<Download className="h-3.5 w-3.5" />}
+                  onClick={() => void handleDownload('docx')}
+                >
+                  Download DOCX
+                </Button>
+                <Button
                   variant="navy"
                   size="sm"
                   pill
                   leftIcon={<Printer className="h-3.5 w-3.5" />}
                   onClick={() => window.print()}
                 >
-                  Print / PDF
+                  Print
                 </Button>
               </div>
             </div>

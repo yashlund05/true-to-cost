@@ -393,3 +393,10 @@ export interface HealthResponse {
   demo_fallback_enabled: boolean;
   timestamp: string;
 }
+
+export interface AuditResponse {
+  case_id: string;
+  events: AuditEvent[];
+  chain_valid: boolean;
+  error: string | null;
+}
