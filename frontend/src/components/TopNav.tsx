@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Lock,
   Menu,
+  PlayCircle,
   Plus,
   Scale,
   ScanText,
@@ -44,6 +45,8 @@ interface TopNavProps {
   onSelectView: (view: WorkspaceView) => void;
   onOpenAudit: () => void;
   onNewCase: () => void;
+  demoGuideOpen: boolean;
+  onToggleDemoGuide: () => void;
 }
 
 interface NavItem {
@@ -70,6 +73,8 @@ export function TopNav({
   onSelectView,
   onOpenAudit,
   onNewCase,
+  demoGuideOpen,
+  onToggleDemoGuide,
 }: TopNavProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -213,6 +218,21 @@ export function TopNav({
             </span>
           ) : null}
 
+          <button
+            type="button"
+            onClick={onToggleDemoGuide}
+            aria-pressed={demoGuideOpen}
+            className={`hidden min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors md:inline-flex ${
+              demoGuideOpen
+                ? 'border-teal-400 bg-teal-50 text-teal-800'
+                : 'border-line-strong bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50/60'
+            }`}
+            title="Toggle 90-second Buildathon Presenter Guide"
+          >
+            <PlayCircle className="h-3.5 w-3.5 text-teal-600" />
+            <span>Demo Guide</span>
+          </button>
+
           {activeCase && (
             <>
               <button
@@ -262,7 +282,7 @@ export function TopNav({
       {mobileOpen && (
         <nav
           aria-label="Mobile workspace navigation"
-          className="border-t border-line bg-white px-4 py-3 shadow-elevated lg:hidden"
+          className="dropdown-enter border-t border-line bg-white px-4 py-3 shadow-elevated lg:hidden"
         >
           <ul className="space-y-1">
             {NAV_ITEMS.map((item) => {
@@ -304,6 +324,21 @@ export function TopNav({
               );
             })}
           </ul>
+          <button
+            type="button"
+            onClick={onToggleDemoGuide}
+            aria-pressed={demoGuideOpen}
+            className={`hidden min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors md:inline-flex ${
+              demoGuideOpen
+                ? 'border-teal-400 bg-teal-50 text-teal-800'
+                : 'border-line-strong bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50/60'
+            }`}
+            title="Toggle 90-second Buildathon Presenter Guide"
+          >
+            <PlayCircle className="h-3.5 w-3.5 text-teal-600" />
+            <span>Demo Guide</span>
+          </button>
+
           {activeCase && (
             <button
               type="button"
