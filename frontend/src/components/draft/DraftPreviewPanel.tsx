@@ -164,7 +164,10 @@ export function DraftPreviewPanel({
             className="rounded-2xl border border-dashed border-line-strong bg-surface-subtle"
           />
         ) : (
-          <div className="print-only-card space-y-5 rounded-2xl border border-line bg-white p-5 shadow-card sm:p-7">
+          <div
+            key={activeDraft.draft_id}
+            className="page-transition-enter paper-depth print-only-card space-y-5 rounded-2xl border border-line bg-white p-5 sm:p-7"
+          >
             {/* Toolbar */}
             <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
               <div className="flex flex-wrap items-center gap-2">
