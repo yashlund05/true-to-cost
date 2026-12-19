@@ -24,6 +24,7 @@ import type {
 import { formatBps, formatINR, formatPP, formatPct } from '../utils/format';
 import { Badge, type BadgeVariant } from './Badge';
 import {
+  AnimatedAccordion,
   AnimatedNumber,
   Button,
   Card,
@@ -37,7 +38,11 @@ import {
   DataTableRow,
   EmptyState,
   InfoTooltip,
+  ParallaxHeroBg,
+  ScrollReveal,
+  StaggerItem,
   StatCard,
+  Tilt3DCard,
 } from './ui';
 import { TrueCostReveal } from './TrueCostReveal';
 
@@ -185,14 +190,9 @@ export function FindingsStep({
         </div>
       )}
 
-      {/* Signature Midnight-Navy & Gold Headline Comparison Banner */}
+      {/* Signature Midnight-Navy & Gold Headline Comparison Banner with Parallax */}
       <section className="relative overflow-hidden rounded-3xl border border-navy-800 bg-navy-950 p-5 text-white shadow-elevated sm:p-6">
-        <img
-          src="/images/hero-banner.jpg"
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-65"
-        />
+        <ParallaxHeroBg src="/images/hero-banner.jpg" className="opacity-65" />
         <div className="absolute inset-0 bg-gradient-to-r from-[#0B1B36]/95 via-[#0B1B36]/82 to-[#0B1B36]/60" />
         <div className="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="space-y-1">
@@ -247,6 +247,7 @@ export function FindingsStep({
       {/* Primary Effective APR KPI Grid */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
+          className="reveal-item reveal-delay-1"
           label="Disclosed Effective APR"
           value={<AnimatedNumber value={disclosedEffective} formatter={(v) => formatPct(v)} />}
           icon={<Percent className="h-4 w-4" />}
@@ -258,15 +259,19 @@ export function FindingsStep({
           }
           footnote="From KFS (effective annualised)"
         />
+        <Tilt3DCard className="reveal-item reveal-delay-2">
+          <StatCard
+            className="h-full"
+            variant="highlight"
+            label="Calculated Effective APR"
+            value={<AnimatedNumber value={calculatedEffective} formatter={(v) => formatPct(v)} />}
+            icon={<TrendingUp className="h-4 w-4" />}
+            badge={<Badge variant="teal">Primary</Badge>}
+            footnote="(1 + r_m)^12 - 1"
+          />
+        </Tilt3DCard>
         <StatCard
-          variant="highlight"
-          label="Calculated Effective APR"
-          value={<AnimatedNumber value={calculatedEffective} formatter={(v) => formatPct(v)} />}
-          icon={<TrendingUp className="h-4 w-4" />}
-          badge={<Badge variant="teal">Primary</Badge>}
-          footnote="(1 + r_m)^12 - 1"
-        />
-        <StatCard
+          className="reveal-item reveal-delay-3"
           label="Effective APR Gap"
           value={<AnimatedNumber value={gapPP} formatter={(v) => formatPP(v)} />}
           icon={<Calculator className="h-4 w-4" />}
@@ -281,6 +286,7 @@ export function FindingsStep({
           footnote="vs. lender KFS"
         />
         <StatCard
+          className="reveal-item reveal-delay-4"
           label="Undisclosed Charges"
           value={<AnimatedNumber value={analysis.total_undisclosed_charges_inr} formatter={(v) => formatINR(v)} />}
           icon={<IndianRupee className="h-4 w-4" />}
@@ -291,7 +297,9 @@ export function FindingsStep({
       </section>
 
       {/* Signature True Cost Reveal: Stacked Principal Waterfall + Reconciliation Ledger */}
-      <TrueCostReveal activeCase={activeCase} onInspectEvidence={onInspectEvidence} />
+      <ScrollReveal>
+        <TrueCostReveal activeCase={activeCase} onInspectEvidence={onInspectEvidence} />
+      </ScrollReveal>
 
       {/* Visual APR Comparison Bar + Separate Nominal Strip (ADR-004) */}
       <Card padded>
@@ -524,8 +532,9 @@ export function FindingsStep({
               No active discrepancy findings were triggered for this case.
             </div>
           ) : (
-            activeFindings.map((finding) => (
-              <article key={finding.finding_id} className="p-5 sm:px-6">
+            activeFindings.map((finding, idx) => (
+              <StaggerItem key={finding.finding_id} index={idx} stepMs={55}>
+              <article className="p-5 sm:px-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -610,38 +619,41 @@ export function FindingsStep({
                   )}
                 </div>
 
-                {expandedFindings[finding.finding_id] && finding.source_refs.length > 0 && (
-                  <div className="mt-3 space-y-2 rounded-xl border border-line bg-surface-subtle p-3.5">
-                    {finding.source_refs.map((ref, idx) => (
-                      <div
-                        key={`${finding.finding_id}-quote-${idx}`}
-                        className="flex flex-col gap-1 border-b border-line pb-2 last:border-b-0 last:pb-0"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                          <span className="font-mono font-semibold text-navy-900">
-                            {ref.doc_type.toUpperCase()} · {ref.document_id}
-                            {ref.page ? ` · p.${ref.page}` : ''}
-                          </span>
-                          {ref.confidence !== null && ref.confidence !== undefined && (
-                            <span className="tabular-nums text-slate-500">
-                              Confidence: {Math.round(ref.confidence * 100)}%
+                {finding.source_refs.length > 0 && (
+                  <AnimatedAccordion open={Boolean(expandedFindings[finding.finding_id])}>
+                    <div className="mt-3 space-y-2 rounded-xl border border-line bg-surface-subtle p-3.5">
+                      {finding.source_refs.map((ref, idx) => (
+                        <div
+                          key={`${finding.finding_id}-quote-${idx}`}
+                          className="flex flex-col gap-1 border-b border-line pb-2 last:border-b-0 last:pb-0"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                            <span className="font-mono font-semibold text-navy-900">
+                              {ref.doc_type.toUpperCase()} · {ref.document_id}
+                              {ref.page ? ` · p.${ref.page}` : ''}
                             </span>
+                            {ref.confidence !== null && ref.confidence !== undefined && (
+                              <span className="tabular-nums text-slate-500">
+                                Confidence: {Math.round(ref.confidence * 100)}%
+                              </span>
+                            )}
+                          </div>
+                          {ref.quote ? (
+                            <blockquote className="border-l-2 border-teal-500 pl-2.5 text-xs italic text-slate-700">
+                              “{ref.quote}”
+                            </blockquote>
+                          ) : (
+                            <p className="text-[11px] text-slate-500">
+                              No verbatim quotation recorded for this reference.
+                            </p>
                           )}
                         </div>
-                        {ref.quote ? (
-                          <blockquote className="border-l-2 border-teal-500 pl-2.5 text-xs italic text-slate-700">
-                            “{ref.quote}”
-                          </blockquote>
-                        ) : (
-                          <p className="text-[11px] text-slate-500">
-                            No verbatim quotation recorded for this reference.
-                          </p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  </AnimatedAccordion>
                 )}
               </article>
+              </StaggerItem>
             ))
           )}
         </div>
