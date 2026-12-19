@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { AppHeader } from './components/AppHeader';
 import { AuditDrawer } from './components/AuditDrawer';
+import { DashboardView } from './components/DashboardView';
 import { DraftStep } from './components/DraftStep';
 import { EvidenceDrawer } from './components/EvidenceDrawer';
 import { FindingsStep } from './components/FindingsStep';
 import { Footer } from './components/Footer';
 import { ReadingStep } from './components/ReadingStep';
-import { StepperNav, type WorkspaceStep } from './components/StepperNav';
+import { TopNav, VIEW_PATHS, pathToView, type WorkspaceView } from './components/TopNav';
 import { UploadStep } from './components/UploadStep';
+import { AlertBanner } from './components/ui/AlertBanner';
 import {
   ApiError,
   api,
@@ -34,7 +35,7 @@ export function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [activeCase, setActiveCase] = useState<CaseDetailResponse | null>(null);
-  const [step, setStep] = useState<WorkspaceStep>(1);
+  const [view, setView] = useState<WorkspaceView>(() => pathToView(window.location.pathname));
   const [busy, setBusy] = useState(false);
   const [hydrating, setHydrating] = useState(true);
   const [banner, setBanner] = useState<BannerMessage | null>(null);
@@ -44,26 +45,52 @@ export function App() {
     label: string;
   } | null>(null);
 
-  const reportError = useCallback((err: unknown, context: string) => {
-    if (err instanceof ApiError) {
+  const navigate = useCallback((next: WorkspaceView, replace = false) => {
+    setView(next);
+    const targetPath = VIEW_PATHS[next];
+    if (window.location.pathname !== targetPath) {
+      if (replace) {
+        window.history.replaceState({}, '', targetPath);
+      } else {
+        window.history.pushState({}, '', targetPath);
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  // Support browser Back / Forward navigation
+  useEffect(() => {
+    function onPopState() {
+      setView(pathToView(window.location.pathname));
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const reportError = useCallback(
+    (err: unknown, context: string) => {
+      if (err instanceof ApiError) {
+        setBanner({
+          kind: 'error',
+          title: `${context} failed (HTTP ${err.status} · ${err.code})`,
+          detail: err.message,
+        });
+        if (err.status === 401) {
+          clearCaseSession();
+          setActiveCase(null);
+          navigate('dashboard', true);
+        }
+        return;
+      }
       setBanner({
         kind: 'error',
-        title: `${context} failed (HTTP ${err.status} · ${err.code})`,
-        detail: err.message,
+        title: `${context} failed`,
+        detail: err instanceof Error ? err.message : 'Unexpected network error.',
       });
-      if (err.status === 401) {
-        clearCaseSession();
-        setActiveCase(null);
-        setStep(1);
-      }
-      return;
-    }
-    setBanner({
-      kind: 'error',
-      title: `${context} failed`,
-      detail: err instanceof Error ? err.message : 'Unexpected network error.',
-    });
-  }, []);
+    },
+    [navigate],
+  );
 
   const refreshCase = useCallback(async (caseId: string): Promise<CaseDetailResponse> => {
     const detail = await api.getCase(caseId);
@@ -96,13 +123,6 @@ export function App() {
           const detail = await api.getCase(savedCaseId);
           if (!cancelled) {
             setActiveCase(detail);
-            if (detail.analysis) {
-              setStep(3);
-            } else if (detail.extraction) {
-              setStep(2);
-            } else {
-              setStep(1);
-            }
           }
         } catch {
           clearCaseSession();
@@ -164,7 +184,7 @@ export function App() {
     try {
       const res = await api.extract(caseId, forceReextract);
       await refreshCase(caseId);
-      setStep(2);
+      navigate(2);
       setBanner({
         kind: 'success',
         title: 'Extraction complete',
@@ -184,11 +204,11 @@ export function App() {
       const sample = await api.loadSampleCase('case_a');
       const detail = await refreshCase(sample.case_id);
       if (detail.analysis) {
-        setStep(3);
+        navigate('dashboard');
       } else if (detail.extraction) {
-        setStep(2);
+        navigate(2);
       } else {
-        setStep(1);
+        navigate(1);
       }
       setBanner({
         kind: 'success',
@@ -232,7 +252,7 @@ export function App() {
     try {
       const res = await api.analyze(activeCase.case_id, true);
       await refreshCase(activeCase.case_id);
-      setStep(3);
+      navigate(3);
       setBanner({
         kind: 'success',
         title: `Analysis v${res.analysis_version} complete`,
@@ -320,65 +340,50 @@ export function App() {
   function handleNewCase() {
     clearCaseSession();
     setActiveCase(null);
-    setStep(1);
     setBanner(null);
+    navigate(1);
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0B1220] text-[#F1F5F9]">
-      <AppHeader
+    <div className="flex min-h-screen flex-col text-slate-900">
+      <TopNav
+        currentView={view}
+        activeCase={activeCase}
         health={health}
         healthError={healthError}
-        activeCase={activeCase}
+        onSelectView={(next) => navigate(next)}
         onOpenAudit={() => setAuditOpen(true)}
         onNewCase={handleNewCase}
       />
 
-      {activeCase && (
-        <StepperNav
-          currentStep={step}
-          activeCase={activeCase}
-          onSelectStep={(next) => setStep(next)}
-        />
-      )}
+      <AppHeader currentView={view} activeCase={activeCase} />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
         {banner && (
-          <div
-            role="alert"
-            className={`no-print mb-5 flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-xs ${
-              banner.kind === 'error'
-                ? 'border-[#F43F5E]/45 bg-[#F43F5E]/10 text-[#FECDD3]'
-                : 'border-[#10B981]/40 bg-[#10B981]/10 text-[#D1FAE5]'
-            }`}
-          >
-            <div className="flex items-start gap-2.5">
-              {banner.kind === 'error' ? (
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FB7185]" />
-              ) : (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#34D399]" />
-              )}
-              <div>
-                <p className="font-semibold">{banner.title}</p>
-                <p className="mt-0.5 opacity-90">{banner.detail}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setBanner(null)}
-              aria-label="Dismiss notification"
-              className="rounded p-0.5 opacity-70 hover:opacity-100"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <AlertBanner
+            kind={banner.kind}
+            title={banner.title}
+            detail={banner.detail}
+            onDismiss={() => setBanner(null)}
+            className="mb-5"
+          />
         )}
 
         {hydrating ? (
-          <div className="rounded-lg border border-[#1E2D45] bg-[#101A2E] p-8 text-center text-xs text-[#94A3B8]">
-            Restoring active session…
+          <div className="rounded-2xl border border-line bg-surface-card p-10 text-center text-xs text-slate-500 shadow-card">
+            Restoring active case session…
           </div>
-        ) : step === 1 || !activeCase ? (
+        ) : view === 'dashboard' ? (
+          <DashboardView
+            activeCase={activeCase}
+            health={health}
+            busy={busy}
+            onStartNewCaseFlow={() => navigate(1)}
+            onLoadSample={handleLoadSample}
+            onNavigate={(next) => navigate(next)}
+            onOpenAudit={() => setAuditOpen(true)}
+          />
+        ) : view === 1 || !activeCase ? (
           <UploadStep
             activeCase={activeCase}
             busy={busy}
@@ -386,9 +391,9 @@ export function App() {
             onUploadDocuments={handleUploadDocuments}
             onExtract={(id) => handleExtract(id, false)}
             onLoadSample={handleLoadSample}
-            onGoToReading={() => setStep(2)}
+            onGoToReading={() => navigate(2)}
           />
-        ) : step === 2 ? (
+        ) : view === 2 ? (
           <ReadingStep
             activeCase={activeCase}
             busy={busy}
@@ -397,13 +402,13 @@ export function App() {
             onAnalyze={handleAnalyze}
             onInspectEvidence={(ref, label) => setEvidenceState({ ref, label })}
           />
-        ) : step === 3 ? (
+        ) : view === 3 ? (
           <FindingsStep
             activeCase={activeCase}
             busy={busy}
             onReanalyze={handleAnalyze}
             onInspectEvidence={(ref, label) => setEvidenceState({ ref, label })}
-            onProceedToDraft={() => setStep(4)}
+            onProceedToDraft={() => navigate(4)}
           />
         ) : (
           <DraftStep
@@ -428,6 +433,7 @@ export function App() {
       <AuditDrawer
         open={auditOpen}
         activeCase={activeCase}
+        health={health}
         onClose={() => setAuditOpen(false)}
       />
     </div>

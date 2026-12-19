@@ -7,16 +7,39 @@ import {
   ChevronUp,
   Cpu,
   FileSearch,
+  IndianRupee,
+  Megaphone,
+  Percent,
   RefreshCw,
+  Scale,
+  TrendingUp,
 } from 'lucide-react';
 import type {
   CaseDetailResponse,
   ConsentStatus,
+  EligibilityStatus,
   FindingSeverity,
   SourceRef,
 } from '../types/api';
 import { formatBps, formatINR, formatPP, formatPct } from '../utils/format';
 import { Badge, type BadgeVariant } from './Badge';
+import {
+  AnimatedNumber,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  DataTable,
+  DataTableCell,
+  DataTableContainer,
+  DataTableHead,
+  DataTableHeaderCell,
+  DataTableRow,
+  EmptyState,
+  InfoTooltip,
+  StatCard,
+} from './ui';
+import { TrueCostReveal } from './TrueCostReveal';
 
 interface FindingsStepProps {
   activeCase: CaseDetailResponse;
@@ -53,6 +76,20 @@ function severityVariant(severity: FindingSeverity): BadgeVariant {
   }
 }
 
+function eligibilityVariant(status: EligibilityStatus): BadgeVariant {
+  switch (status) {
+    case 'ELIGIBLE':
+      return 'emerald';
+    case 'NOT_YET_ELIGIBLE':
+      return 'amber';
+    case 'INELIGIBLE':
+      return 'rose';
+    case 'NEEDS_MORE_INFORMATION':
+    default:
+      return 'sky';
+  }
+}
+
 export function FindingsStep({
   activeCase,
   busy,
@@ -61,26 +98,29 @@ export function FindingsStep({
   onProceedToDraft,
 }: FindingsStepProps) {
   const [showFullSchedule, setShowFullSchedule] = useState(false);
+  const [expandedFindings, setExpandedFindings] = useState<Record<string, boolean>>({});
 
   const analysis = activeCase.analysis;
   if (!analysis) {
     return (
-      <div className="rounded-lg border border-[#1E2D45] bg-[#101A2E] p-8 text-center">
-        <Calculator className="mx-auto h-6 w-6 text-[#14B8A6]" />
-        <h2 className="mt-3 text-base font-semibold text-[#F1F5F9]">No analysis yet</h2>
-        <p className="mx-auto mt-1 max-w-md text-xs text-[#94A3B8]">
-          Run deterministic Python analysis to compute effective APR, cash-flow IRR, and R1–R7
-          findings.
-        </p>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onReanalyze}
-          className="mt-4 inline-flex items-center gap-2 rounded-md bg-[#14B8A6] px-4 py-2 text-xs font-semibold text-[#0B1220]"
-        >
-          Run Analysis
-        </button>
-      </div>
+      <Card>
+        <EmptyState
+          icon={<Calculator className="h-6 w-6" />}
+          title="No financial analysis yet"
+          description="Run the deterministic Python APR solver to calculate effective APR, cash-flow IRR, undisclosed charges, and R1–R7 audit findings."
+          action={
+            <Button
+              variant="primary"
+              size="lg"
+              pill
+              loading={busy}
+              onClick={() => void onReanalyze()}
+            >
+              Run Analysis
+            </Button>
+          }
+        />
+      </Card>
     );
   }
 
@@ -107,181 +147,395 @@ export function FindingsStep({
   const supersededCount = activeCase.findings.length - activeFindings.length;
   const flaggedTx =
     activeCase.extraction?.statement.transactions.filter((t) => t.is_suspicious_charge) ?? [];
+  const claims = activeCase.extraction?.screenshot.claims ?? [];
+  const upfrontFees = activeCase.extraction?.kfs.upfront_fees ?? [];
   const cashFlows = analysis.cash_flows_inr ?? [];
   const displayedFlows = showFullSchedule ? cashFlows : cashFlows.slice(0, 7);
+
+  // Proportional bar scale for Disclosed vs Calculated Effective APR
+  const maxApr = Math.max(disclosedEffective ?? 0, calculatedEffective ?? 0, 1);
+  const disclosedWidth = disclosedEffective !== null ? Math.max(6, (disclosedEffective / maxApr) * 100) : 0;
+  const calculatedWidth = calculatedEffective !== null ? Math.max(6, (calculatedEffective / maxApr) * 100) : 0;
 
   return (
     <div className="space-y-6">
       {analysis.stale && (
-        <div className="flex flex-col gap-3 rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5 text-xs text-[#FBBF24]">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 text-xs text-amber-900">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
             <div>
-              <p className="font-semibold">
-                Analysis v{analysis.analysis_version} is stale
-              </p>
-              <p className="mt-0.5 text-[#FDE68A]">
-                Extraction has changed since this calculation. Re-run analysis before approving
-                findings or drafting.
+              <p className="font-semibold">Analysis v{analysis.analysis_version} is stale</p>
+              <p className="mt-0.5 text-amber-800">
+                Extraction changed after this calculation. Re-run analysis before approving
+                findings or generating drafts.
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onReanalyze}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[#F59E0B] px-3.5 py-2 text-xs font-semibold text-[#0B1220] hover:bg-[#D97706] disabled:opacity-50"
+          <Button
+            variant="outline"
+            size="sm"
+            pill
+            loading={busy}
+            onClick={() => void onReanalyze()}
+            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+            className="border-amber-400 bg-white text-amber-900 hover:bg-amber-100"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
             Re-run Analysis
-          </button>
+          </Button>
         </div>
       )}
 
-      {/* Primary Effective APR Comparison */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-4">
-        <div className="rounded-lg border border-[#1E2D45] bg-[#101A2E] p-5">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-[#94A3B8]">
-            Disclosed Effective APR
-          </p>
-          <p className="tabular-nums mt-2 text-[28px] font-semibold leading-none tracking-[-0.025em] text-[#F1F5F9]">
-            {formatPct(disclosedEffective)}
-          </p>
-          <p className="mt-2 text-[11px] text-[#64748B]">
-            From KFS (effective annualised basis)
-          </p>
-        </div>
-
-        <div className="rounded-lg border border-[#14B8A6]/40 bg-[#101A2E] p-5">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-[#2DD4BF]">
-              Calculated Effective APR
-            </p>
-            <Badge variant="teal">Primary</Badge>
+      {/* Signature Midnight-Navy & Gold Headline Comparison Banner */}
+      <section className="relative overflow-hidden rounded-3xl border border-navy-800 bg-navy-950 p-5 text-white shadow-elevated sm:p-6">
+        <img
+          src="/images/hero-banner.jpg"
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-65"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0B1B36]/95 via-[#0B1B36]/82 to-[#0B1B36]/60" />
+        <div className="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium text-teal-100">
+                Deterministic Python APR Result · tol 1e-10
+              </span>
+              {activeCase.synthetic_badge && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/60 bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-100">
+                  {activeCase.synthetic_badge}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-teal-100/90">Effective APR Discrepancy vs. KFS</p>
+            <div className="flex flex-wrap items-baseline gap-3">
+              <span className="tabular-nums text-3xl font-semibold tracking-[-0.03em] text-white sm:text-4xl">
+                <AnimatedNumber value={gapPP} formatter={(v) => formatPP(v)} />
+              </span>
+              <span className="tabular-nums rounded-full bg-white/15 px-2.5 py-0.5 font-mono text-xs font-semibold text-teal-100">
+                <AnimatedNumber value={gapBps} formatter={(v) => formatBps(v)} />
+              </span>
+            </div>
           </div>
-          <p className="tabular-nums mt-2 text-[28px] font-semibold leading-none tracking-[-0.025em] text-[#F1F5F9]">
-            {formatPct(calculatedEffective)}
-          </p>
-          <p className="mt-2 font-mono text-[10px] text-[#94A3B8]">
-            (1 + r_m)^12 - 1 · tol 1e-10
-          </p>
-        </div>
 
-        <div
-          className={`rounded-lg border bg-[#101A2E] p-5 ${
-            gapPP !== null && gapPP > 0.1
-              ? 'border-[#F43F5E]/45'
-              : 'border-[#1E2D45]'
-          }`}
-        >
-          <p className="text-[11px] font-medium uppercase tracking-wide text-[#94A3B8]">
-            Effective APR Gap
-          </p>
-          <p
-            className={`tabular-nums mt-2 text-[28px] font-semibold leading-none tracking-[-0.025em] ${
-              gapPP !== null && gapPP > 0.1 ? 'text-[#FB7185]' : 'text-[#34D399]'
-            }`}
-          >
-            {formatPP(gapPP)}
-          </p>
-          <p className="tabular-nums mt-2 text-xs text-[#94A3B8]">
-            {formatBps(gapBps)} vs. KFS
-          </p>
-        </div>
-
-        <div className="rounded-lg border border-[#1E2D45] bg-[#101A2E] p-5">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-[#94A3B8]">
-            Undisclosed Charges
-          </p>
-          <p className="tabular-nums mt-2 text-[28px] font-semibold leading-none tracking-[-0.025em] text-[#FBBF24]">
-            {formatINR(analysis.total_undisclosed_charges_inr)}
-          </p>
-          <p className="tabular-nums mt-2 text-[11px] text-[#94A3B8]">
-            Net proceeds: {formatINR(analysis.net_disbursed_inr)}
-          </p>
+          <div className="flex flex-wrap items-center gap-4 border-t border-white/15 pt-4 md:border-l md:border-t-0 md:pl-6 md:pt-0">
+            <div>
+              <p className="text-[11px] text-teal-100/80">Undisclosed Charges</p>
+              <p className="tabular-nums text-xl font-semibold text-white">
+                <AnimatedNumber value={analysis.total_undisclosed_charges_inr} formatter={(v) => formatINR(v)} />
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-teal-100/80">Effective Net Proceeds</p>
+              <p className="tabular-nums text-xl font-semibold text-white">
+                <AnimatedNumber value={analysis.net_disbursed_inr} formatter={(v) => formatINR(v)} />
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="md"
+              pill
+              onClick={onProceedToDraft}
+              rightIcon={<ArrowRight className="h-4 w-4" />}
+              className="border-white bg-white text-navy-950 hover:bg-teal-50 hover:text-navy-950"
+            >
+              Approve & Draft
+            </Button>
+          </div>
         </div>
       </section>
 
-      {/* Separate Nominal Comparison Row (ADR-004) */}
-      {(calculatedNominal !== null || disclosedNominal !== null) && (
-        <section className="flex flex-col gap-3 rounded-lg border border-[#1E2D45] bg-[#101A2E]/70 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <Badge variant="sky">Comparison Only — nominal</Badge>
-            <span className="text-[#94A3B8]">
-              Nominal APR (<code className="font-mono">12 × r_m</code>) is shown separately and
-              never substituted for RBI-style effective APR.
-            </span>
-          </div>
-          <div className="tabular-nums flex shrink-0 flex-wrap items-center gap-4 text-xs">
-            <span className="text-[#94A3B8]">
-              Disclosed nominal:{' '}
-              <strong className="text-[#E2E8F0]">{formatPct(disclosedNominal)}</strong>
-            </span>
-            <span className="text-[#94A3B8]">
-              Calculated nominal:{' '}
-              <strong className="text-[#E2E8F0]">{formatPct(calculatedNominal)}</strong>
-            </span>
-            {nominalGapPP !== null && (
-              <span className="text-[#94A3B8]">
-                Gap nominal:{' '}
-                <strong className="text-[#E2E8F0]">{formatPP(nominalGapPP)}</strong>
-              </span>
-            )}
-          </div>
-        </section>
-      )}
+      {/* Primary Effective APR KPI Grid */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Disclosed Effective APR"
+          value={<AnimatedNumber value={disclosedEffective} formatter={(v) => formatPct(v)} />}
+          icon={<Percent className="h-4 w-4" />}
+          badge={
+            <InfoTooltip
+              label="Disclosed Effective APR"
+              explanation="The APR printed in your Key Facts Statement (KFS) on an effective annualised basis."
+            />
+          }
+          footnote="From KFS (effective annualised)"
+        />
+        <StatCard
+          variant="highlight"
+          label="Calculated Effective APR"
+          value={<AnimatedNumber value={calculatedEffective} formatter={(v) => formatPct(v)} />}
+          icon={<TrendingUp className="h-4 w-4" />}
+          badge={<Badge variant="teal">Primary</Badge>}
+          footnote="(1 + r_m)^12 - 1"
+        />
+        <StatCard
+          label="Effective APR Gap"
+          value={<AnimatedNumber value={gapPP} formatter={(v) => formatPP(v)} />}
+          icon={<Calculator className="h-4 w-4" />}
+          badge={
+            <InfoTooltip
+              label="Basis Points (bps)"
+              explanation="1 percentage point (pp) equals 100 basis points (bps). For example, +4.64 pp is +464 bps."
+            />
+          }
+          delta={formatBps(gapBps)}
+          deltaTone={gapPP !== null && gapPP > 0.1 ? 'negative' : 'positive'}
+          footnote="vs. lender KFS"
+        />
+        <StatCard
+          label="Undisclosed Charges"
+          value={<AnimatedNumber value={analysis.total_undisclosed_charges_inr} formatter={(v) => formatINR(v)} />}
+          icon={<IndianRupee className="h-4 w-4" />}
+          delta={flaggedTx.length > 0 ? `${flaggedTx.length} flagged debit(s)` : undefined}
+          deltaTone="warning"
+          footnote={`Net proceeds: ${formatINR(analysis.net_disbursed_inr)}`}
+        />
+      </section>
 
-      {/* Grounded Summary */}
-      {analysis.ai_summary && (
-        <section className="rounded-lg border border-[#1E2D45] bg-[#101A2E] p-4">
-          <div className="mb-1.5 flex items-center gap-2 text-[11px] font-medium text-[#2DD4BF]">
-            <Cpu className="h-3.5 w-3.5" />
-            <span>Grounded Summary (After Python `compute_apr` Tool Call)</span>
-          </div>
-          <p className="text-[13px] leading-relaxed text-[#CBD5E1]">{analysis.ai_summary}</p>
-        </section>
-      )}
+      {/* Signature True Cost Reveal: Stacked Principal Waterfall + Reconciliation Ledger */}
+      <TrueCostReveal activeCase={activeCase} onInspectEvidence={onInspectEvidence} />
 
-      {/* Findings List (R1-R7) */}
-      <section className="rounded-lg border border-[#1E2D45] bg-[#101A2E]">
-        <div className="flex flex-col gap-2 border-b border-[#1E2D45] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      {/* Visual APR Comparison Bar + Separate Nominal Strip (ADR-004) */}
+      <Card padded>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#F1F5F9]">
-              Audit Findings (R1–R7) · Analysis v{analysis.analysis_version}
+            <h2 className="text-[15px] font-semibold text-navy-950">
+              Disclosed vs. Actual Effective APR Comparison
             </h2>
-            <p className="mt-0.5 text-xs text-[#94A3B8]">
-              {activeFindings.length} active finding{activeFindings.length === 1 ? '' : 's'}
-              {supersededCount > 0 ? ` (${supersededCount} superseded hidden)` : ''}
+            <p className="text-xs text-slate-500">
+              Primary RBI-style effective annualisation calculated deterministically from net
+              disbursal cash flows.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onProceedToDraft}
-            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#14B8A6] px-4 py-2 text-xs font-semibold text-[#0B1220] hover:bg-[#0D9488] hover:text-[#F1F5F9]"
-          >
-            Proceed to Approve & Draft
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
+          {gapPP !== null && (
+            <Badge variant={gapPP > 0.1 ? 'rose' : 'emerald'} size="md">
+              {gapPP > 0.1 ? `Higher by ${formatPP(gapPP)}` : 'Within disclosed range'}
+            </Badge>
+          )}
         </div>
 
-        <div className="divide-y divide-[#1E2D45]">
+        <div className="mt-5 space-y-4">
+          <div>
+            <div className="mb-1.5 flex items-center justify-between text-xs">
+              <span className="font-medium text-slate-700">Disclosed Effective APR (KFS)</span>
+              <span className="tabular-nums font-semibold text-navy-950">
+                {formatPct(disclosedEffective)}
+              </span>
+            </div>
+            <div className="h-4 w-full overflow-hidden rounded-full bg-surface-muted">
+              <div
+                className="h-full rounded-full bg-navy-700 transition-all duration-500"
+                style={{ width: `${disclosedWidth}%` }}
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between text-xs">
+              <span className="font-semibold text-teal-800">
+                Calculated Effective APR (Actual Cash Flows)
+              </span>
+              <span className="tabular-nums font-semibold text-teal-800">
+                {formatPct(calculatedEffective)}
+              </span>
+            </div>
+            <div className="h-4 w-full overflow-hidden rounded-full bg-teal-50">
+              <div
+                className="h-full rounded-full bg-teal-600 transition-all duration-500"
+                style={{ width: `${calculatedWidth}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {(calculatedNominal !== null || disclosedNominal !== null) && (
+          <div className="mt-5 flex flex-col gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="sky">Comparison Only — nominal</Badge>
+              <span className="text-sky-900">
+                Nominal (<code className="font-mono">12 × r_m</code>) is never substituted for
+                effective APR.
+              </span>
+            </div>
+            <div className="tabular-nums flex flex-wrap gap-4 font-medium text-sky-950">
+              <span>Disclosed nominal: {formatPct(disclosedNominal)}</span>
+              <span>Calculated nominal: {formatPct(calculatedNominal)}</span>
+              {nominalGapPP !== null && <span>Gap: {formatPP(nominalGapPP)}</span>}
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {/* AI Grounded Summary + RB-IOS Eligibility Snapshot */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {analysis.ai_summary && (
+          <Card className="lg:col-span-7" padded>
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-teal-800">
+              <Cpu className="h-4 w-4 text-teal-600" />
+              <span>Grounded Summary (After Python `compute_apr` Tool Call)</span>
+            </div>
+            <p className="text-sm leading-relaxed text-slate-700">{analysis.ai_summary}</p>
+          </Card>
+        )}
+
+        <Card
+          variant="subtle"
+          className={analysis.ai_summary ? 'lg:col-span-5' : 'lg:col-span-12'}
+          padded
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Scale className="h-4 w-4 text-navy-800" />
+              <h3 className="text-sm font-semibold text-navy-950">RB-IOS 2026 Eligibility</h3>
+            </div>
+            <button
+              type="button"
+              onClick={onProceedToDraft}
+              className="text-xs font-semibold text-teal-700 hover:underline"
+            >
+              Edit context
+            </button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Badge variant={eligibilityVariant(analysis.eligibility.eligibility_status)} dot>
+              {analysis.eligibility.eligibility_status}
+            </Badge>
+            <Badge
+              variant={
+                analysis.eligibility.draft_mode === 'READY_TO_FILE'
+                  ? 'emerald'
+                  : 'amber-dashed'
+              }
+            >
+              {analysis.eligibility.draft_mode}
+            </Badge>
+          </div>
+          <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
+            {analysis.eligibility.reason}
+          </p>
+        </Card>
+      </div>
+
+      {/* Marketing Claim Discrepancies vs Flagged Debits */}
+      {(claims.length > 0 || flaggedTx.length > 0) && (
+        <Card>
+          <CardHeader
+            title="Marketing Claims vs. Actual Bank Debits"
+            description="Side-by-side comparison of extracted app promises against flagged statement charges."
+          />
+          <div className="grid grid-cols-1 divide-y divide-line lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+            <div className="p-5 sm:p-6">
+              <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <Megaphone className="h-3.5 w-3.5 text-amber-600" />
+                App Screenshot Claims ({claims.length})
+              </div>
+              {claims.length === 0 ? (
+                <p className="text-xs text-slate-500">No app screenshot claims extracted.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {claims.map((claim, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5"
+                    >
+                      <div>
+                        <p className="text-sm font-medium text-navy-950">“{claim.claim_text}”</p>
+                        <p className="mt-1 text-[11px] text-slate-600">{claim.claim_category}</p>
+                      </div>
+                      {claim.source_ref && (
+                        <button
+                          type="button"
+                          onClick={() => onInspectEvidence(claim.source_ref!, claim.claim_text)}
+                          className="shrink-0 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-1 font-mono text-[10px] font-medium text-sky-800 hover:bg-sky-100"
+                        >
+                          Source
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="p-5 sm:p-6">
+              <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <IndianRupee className="h-3.5 w-3.5 text-rose-600" />
+                Flagged Statement Debits ({flaggedTx.length})
+              </div>
+              {flaggedTx.length === 0 ? (
+                <p className="text-xs text-slate-500">No suspicious debits flagged.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {flaggedTx.map((tx, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/40 p-3.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-navy-950">{tx.description}</p>
+                        <p className="tabular-nums mt-0.5 text-[11px] text-slate-600">
+                          {tx.tx_date} · {tx.category ?? 'charge'}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span className="tabular-nums text-sm font-semibold text-rose-700">
+                          {formatINR(tx.debit_inr)}
+                        </span>
+                        {tx.source_ref && (
+                          <button
+                            type="button"
+                            onClick={() => onInspectEvidence(tx.source_ref!, tx.description)}
+                            className="font-mono text-[10px] font-medium text-sky-700 hover:underline"
+                          >
+                            p.{tx.source_ref.page ?? '?'}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Audit Findings (R1–R7) */}
+      <Card>
+        <CardHeader
+          title={`Audit Findings (R1–R7) · Analysis v${analysis.analysis_version}`}
+          description={`${activeFindings.length} active finding${
+            activeFindings.length === 1 ? '' : 's'
+          }${supersededCount > 0 ? ` (${supersededCount} superseded hidden)` : ''}`}
+          action={
+            <Button
+              variant="primary"
+              size="sm"
+              pill
+              onClick={onProceedToDraft}
+              rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
+            >
+              Proceed to Borrower Approval
+            </Button>
+          }
+        />
+
+        <div className="divide-y divide-line">
           {activeFindings.length === 0 ? (
-            <div className="p-6 text-xs text-[#94A3B8]">
+            <div className="p-6 text-xs text-slate-500">
               No active discrepancy findings were triggered for this case.
             </div>
           ) : (
             activeFindings.map((finding) => (
-              <article key={finding.finding_id} className="p-5">
+              <article key={finding.finding_id} className="p-5 sm:px-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded border border-[#2D4263] bg-[#0B1220] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#F1F5F9]">
+                      <span className="rounded-md border border-navy-900 bg-navy-900 px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
                         {finding.rule_id}
                       </span>
                       <Badge variant={severityVariant(finding.severity)}>
                         {finding.severity}
                       </Badge>
-                      <Badge variant={consentVariant(finding.consent_status)}>
+                      <Badge variant={consentVariant(finding.consent_status)} dot>
                         Consent: {finding.consent_status}
                       </Badge>
                       {finding.stale && <Badge variant="amber">STALE</Badge>}
@@ -289,23 +543,23 @@ export function FindingsStep({
                         <Badge variant="emerald">Approved</Badge>
                       )}
                     </div>
-                    <h3 className="text-sm font-semibold text-[#F1F5F9]">{finding.title}</h3>
+                    <h3 className="text-[15px] font-semibold text-navy-950">{finding.title}</h3>
                   </div>
 
                   {finding.amount_impact_inr !== null &&
                     finding.amount_impact_inr !== undefined && (
                       <div className="shrink-0 sm:text-right">
-                        <div className="text-[10px] uppercase tracking-wide text-[#64748B]">
+                        <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                           Rupee Impact
                         </div>
-                        <div className="tabular-nums text-base font-semibold text-[#F1F5F9]">
+                        <div className="tabular-nums text-lg font-semibold text-navy-950">
                           {formatINR(finding.amount_impact_inr)}
                         </div>
                       </div>
                     )}
                 </div>
 
-                <p className="mt-2.5 text-[13px] leading-relaxed text-[#CBD5E1]">
+                <p className="mt-2.5 text-[13px] leading-relaxed text-slate-600">
                   {finding.summary}
                 </p>
 
@@ -319,173 +573,224 @@ export function FindingsStep({
                     <button
                       key={`${finding.finding_id}-ref-${idx}`}
                       type="button"
-                      onClick={() => onInspectEvidence(ref, `${finding.rule_id}: ${finding.title}`)}
-                      className="inline-flex items-center gap-1 rounded border border-[#38BDF8]/35 bg-[#38BDF8]/10 px-2 py-0.5 font-mono text-[10px] text-[#7DD3FC] transition-colors hover:bg-[#38BDF8]/20"
+                      onClick={() =>
+                        onInspectEvidence(ref, `${finding.rule_id}: ${finding.title}`)
+                      }
+                      className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 font-mono text-[10px] font-medium text-sky-800 transition-colors hover:bg-sky-100"
                     >
                       <FileSearch className="h-3 w-3" />
                       {ref.doc_type.toUpperCase()}
                       {ref.page ? ` p.${ref.page}` : ''}
                     </button>
                   ))}
+                  {finding.source_refs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedFindings((prev) => ({
+                          ...prev,
+                          [finding.finding_id]: !prev[finding.finding_id],
+                        }))
+                      }
+                      aria-expanded={Boolean(expandedFindings[finding.finding_id])}
+                      className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-line bg-surface-subtle px-2.5 text-[11px] font-medium text-slate-700 hover:border-line-strong hover:text-navy-950"
+                    >
+                      {expandedFindings[finding.finding_id] ? (
+                        <>
+                          <ChevronUp className="h-3.5 w-3.5" />
+                          Hide evidence quotes
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="h-3.5 w-3.5" />
+                          Expand evidence ({finding.source_refs.length})
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
+
+                {expandedFindings[finding.finding_id] && finding.source_refs.length > 0 && (
+                  <div className="mt-3 space-y-2 rounded-xl border border-line bg-surface-subtle p-3.5">
+                    {finding.source_refs.map((ref, idx) => (
+                      <div
+                        key={`${finding.finding_id}-quote-${idx}`}
+                        className="flex flex-col gap-1 border-b border-line pb-2 last:border-b-0 last:pb-0"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="font-mono font-semibold text-navy-900">
+                            {ref.doc_type.toUpperCase()} · {ref.document_id}
+                            {ref.page ? ` · p.${ref.page}` : ''}
+                          </span>
+                          {ref.confidence !== null && ref.confidence !== undefined && (
+                            <span className="tabular-nums text-slate-500">
+                              Confidence: {Math.round(ref.confidence * 100)}%
+                            </span>
+                          )}
+                        </div>
+                        {ref.quote ? (
+                          <blockquote className="border-l-2 border-teal-500 pl-2.5 text-xs italic text-slate-700">
+                            “{ref.quote}”
+                          </blockquote>
+                        ) : (
+                          <p className="text-[11px] text-slate-500">
+                            No verbatim quotation recorded for this reference.
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </article>
             ))
           )}
         </div>
-      </section>
+      </Card>
 
-      {/* Undisclosed Charge Breakdown from Statement */}
-      {flaggedTx.length > 0 && (
-        <section className="rounded-lg border border-[#1E2D45] bg-[#101A2E] p-5">
-          <h2 className="mb-3 text-[15px] font-semibold tracking-[-0.015em] text-[#F1F5F9]">
-            Flagged Bank Statement Debits
-          </h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#1E2D45] text-[10px] uppercase tracking-wide text-[#64748B]">
-                  <th className="py-2 pr-3 font-medium">Date</th>
-                  <th className="py-2 px-3 font-medium">Description</th>
-                  <th className="py-2 px-3 font-medium">Category</th>
-                  <th className="py-2 px-3 text-right font-medium">Debit (INR)</th>
-                  <th className="py-2 pl-3 text-right font-medium">Evidence</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1E2D45]/70">
-                {flaggedTx.map((tx, idx) => (
-                  <tr key={idx}>
-                    <td className="tabular-nums whitespace-nowrap py-2.5 pr-3 text-[#94A3B8]">
-                      {tx.tx_date}
-                    </td>
-                    <td className="py-2.5 px-3 text-[#F1F5F9]">{tx.description}</td>
-                    <td className="py-2.5 px-3">
-                      <Badge variant="slate">{tx.category ?? 'charge'}</Badge>
-                    </td>
-                    <td className="tabular-nums py-2.5 px-3 text-right font-semibold text-[#FB7185]">
-                      {formatINR(tx.debit_inr)}
-                    </td>
-                    <td className="py-2.5 pl-3 text-right">
-                      {tx.source_ref ? (
+      {/* Upfront Fee Breakdown Table (from KFS) */}
+      {upfrontFees.length > 0 && (
+        <Card>
+          <CardHeader
+            title="Disclosed KFS Upfront Fee Breakdown"
+            description="Compare lender-disclosed upfront deductions against bank statement debits above."
+          />
+          <DataTableContainer>
+            <DataTable>
+              <DataTableHead>
+                <DataTableHeaderCell>Fee Label</DataTableHeaderCell>
+                <DataTableHeaderCell>Timing</DataTableHeaderCell>
+                <DataTableHeaderCell className="text-right">Amount (INR)</DataTableHeaderCell>
+                <DataTableHeaderCell className="text-right">Source</DataTableHeaderCell>
+              </DataTableHead>
+              <tbody>
+                {upfrontFees.map((fee, idx) => (
+                  <DataTableRow key={idx}>
+                    <DataTableCell className="font-medium text-navy-950">{fee.label}</DataTableCell>
+                    <DataTableCell className="text-slate-500">{fee.timing ?? '—'}</DataTableCell>
+                    <DataTableCell className="tabular-nums text-right font-semibold text-navy-950">
+                      {formatINR(fee.amount_inr)}
+                    </DataTableCell>
+                    <DataTableCell className="text-right">
+                      {fee.source_ref ? (
                         <button
                           type="button"
-                          onClick={() => onInspectEvidence(tx.source_ref!, tx.description)}
-                          className="font-mono text-[10px] text-[#38BDF8] hover:underline"
+                          onClick={() => onInspectEvidence(fee.source_ref!, fee.label)}
+                          className="font-mono text-[11px] font-medium text-sky-700 hover:underline"
                         >
-                          p.{tx.source_ref.page ?? '?'}
+                          p.{fee.source_ref.page ?? '?'}
                         </button>
                       ) : (
-                        <span className="text-[10px] text-[#64748B]">—</span>
+                        <span className="text-xs text-slate-400">—</span>
                       )}
-                    </td>
-                  </tr>
+                    </DataTableCell>
+                  </DataTableRow>
                 ))}
               </tbody>
-            </table>
-          </div>
-        </section>
+            </DataTable>
+          </DataTableContainer>
+        </Card>
       )}
 
-      {/* Show the Maths: IRR Equation & Monthly Cash-Flow Table */}
-      <section className="rounded-lg border border-[#1E2D45] bg-[#101A2E] p-5">
-        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#F1F5F9]">
-              Show the Maths — IRR & Monthly Cash Flows
-            </h2>
-            <p className="mt-0.5 text-xs text-[#94A3B8]">
-              Solved deterministically in Python via NPV = 0 root-finding.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Badge variant={analysis.solver_converged ? 'emerald' : 'rose'}>
-              {analysis.solver_converged ? 'Converged' : 'Did Not Converge'}
-            </Badge>
-            <Badge variant="slate" className="tabular-nums">
-              {analysis.solver_iterations} iterations
-            </Badge>
-          </div>
-        </div>
-
-        <div className="mb-4 rounded-md border border-[#1E2D45] bg-[#0B1220] p-4 font-mono text-xs text-[#E2E8F0]">
-          <div className="text-[#94A3B8]">// Deterministic Monthly IRR Equation</div>
-          <div className="mt-1 text-[#2DD4BF]">
-            Σ (CF_t / (1 + r_m)^t) = 0, &nbsp; t = 0..{Math.max(0, cashFlows.length - 1)}
-          </div>
-          <div className="tabular-nums mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-[#CBD5E1]">
-            <span>
-              r_m ={' '}
-              {analysis.monthly_irr !== null && analysis.monthly_irr !== undefined
-                ? analysis.monthly_irr.toFixed(10)
-                : '—'}
-            </span>
-            <span>
-              APR_eff = (1 + r_m)^12 - 1 ={' '}
-              <strong className="text-[#2DD4BF]">{formatPct(calculatedEffective)}</strong>
-            </span>
-            {calculatedNominal !== null && (
-              <span>
-                APR_nom (nominal) = 12 × r_m = {formatPct(calculatedNominal)}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {cashFlows.length > 0 && (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#1E2D45] text-[10px] uppercase tracking-wide text-[#64748B]">
-                    <th className="py-2 pr-3 font-medium">Period (t)</th>
-                    <th className="py-2 px-3 font-medium">Direction</th>
-                    <th className="py-2 pl-3 text-right font-medium">Cash Flow (INR)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#1E2D45]/70">
-                  {displayedFlows.map((cf, idx) => (
-                    <tr key={idx}>
-                      <td className="tabular-nums py-2 pr-3 font-mono text-[#94A3B8]">
-                        t = {idx}
-                      </td>
-                      <td className="py-2 px-3">
-                        <Badge variant={cf >= 0 ? 'emerald' : 'slate'}>
-                          {cf >= 0 ? 'Net Disbursal Inflow' : 'EMI Outflow'}
-                        </Badge>
-                      </td>
-                      <td
-                        className={`tabular-nums py-2 pl-3 text-right font-medium ${
-                          cf >= 0 ? 'text-[#34D399]' : 'text-[#E2E8F0]'
-                        }`}
-                      >
-                        {formatINR(cf, true)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      {/* Show the Maths: IRR Equation & Monthly Cash-Flow Schedule */}
+      <Card>
+        <CardHeader
+          title="Show the Maths — IRR & Monthly Cash Flows"
+          description="Solved deterministically in Python via NPV = 0 root-finding."
+          action={
+            <div className="flex flex-wrap gap-2">
+              <Badge variant={analysis.solver_converged ? 'emerald' : 'rose'} dot>
+                {analysis.solver_converged ? 'Converged' : 'Did Not Converge'}
+              </Badge>
+              <Badge variant="slate" className="tabular-nums">
+                {analysis.solver_iterations} iterations
+              </Badge>
             </div>
-            {cashFlows.length > 7 && (
-              <button
-                type="button"
-                onClick={() => setShowFullSchedule((prev) => !prev)}
-                className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#14B8A6] hover:underline"
-              >
-                {showFullSchedule ? (
-                  <>
-                    <ChevronUp className="h-3.5 w-3.5" />
-                    Show compact schedule (first 7 rows)
-                  </>
-                ) : (
-                  <>
-                    <ChevronDown className="h-3.5 w-3.5" />
-                    Show all {cashFlows.length} cash-flow periods
-                  </>
-                )}
-              </button>
-            )}
-          </>
-        )}
-      </section>
+          }
+        />
+        <CardBody className="space-y-4">
+          <div className="rounded-xl border border-navy-800 bg-navy-950 p-4 font-mono text-xs text-slate-200">
+            <div className="text-slate-400">// Deterministic Monthly IRR Equation</div>
+            <div className="mt-1 text-teal-300">
+              Σ (CF_t / (1 + r_m)^t) = 0, &nbsp; t = 0..{Math.max(0, cashFlows.length - 1)}
+            </div>
+            <div className="tabular-nums mt-2.5 flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-slate-300">
+              <span>
+                r_m ={' '}
+                {analysis.monthly_irr !== null && analysis.monthly_irr !== undefined
+                  ? analysis.monthly_irr.toFixed(10)
+                  : '—'}
+              </span>
+              <span>
+                APR_eff = (1 + r_m)^12 - 1 ={' '}
+                <strong className="text-teal-300">{formatPct(calculatedEffective)}</strong>
+              </span>
+              {calculatedNominal !== null && (
+                <span>
+                  APR_nom (nominal) = 12 × r_m = {formatPct(calculatedNominal)}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {cashFlows.length > 0 && (
+            <>
+              <div className="overflow-hidden rounded-xl border border-line">
+                <DataTableContainer>
+                  <DataTable>
+                    <DataTableHead>
+                      <DataTableHeaderCell>Period (t)</DataTableHeaderCell>
+                      <DataTableHeaderCell>Direction</DataTableHeaderCell>
+                      <DataTableHeaderCell className="text-right">
+                        Cash Flow (INR)
+                      </DataTableHeaderCell>
+                    </DataTableHead>
+                    <tbody>
+                      {displayedFlows.map((cf, idx) => (
+                        <DataTableRow key={idx}>
+                          <DataTableCell className="tabular-nums font-mono text-xs text-slate-600">
+                            t = {idx}
+                          </DataTableCell>
+                          <DataTableCell>
+                            <Badge variant={cf >= 0 ? 'emerald' : 'slate'}>
+                              {cf >= 0 ? 'Net Disbursal Inflow' : 'EMI Outflow'}
+                            </Badge>
+                          </DataTableCell>
+                          <DataTableCell
+                            className={`tabular-nums text-right font-semibold ${
+                              cf >= 0 ? 'text-emerald-700' : 'text-navy-950'
+                            }`}
+                          >
+                            {formatINR(cf, true)}
+                          </DataTableCell>
+                        </DataTableRow>
+                      ))}
+                    </tbody>
+                  </DataTable>
+                </DataTableContainer>
+              </div>
+              {cashFlows.length > 7 && (
+                <button
+                  type="button"
+                  onClick={() => setShowFullSchedule((prev) => !prev)}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 text-xs font-semibold text-teal-700 hover:underline"
+                >
+                  {showFullSchedule ? (
+                    <>
+                      <ChevronUp className="h-4 w-4" />
+                      Show compact schedule (first 7 rows)
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-4 w-4" />
+                      Show all {cashFlows.length} cash-flow periods
+                    </>
+                  )}
+                </button>
+              )}
+            </>
+          )}
+        </CardBody>
+      </Card>
     </div>
   );
 }

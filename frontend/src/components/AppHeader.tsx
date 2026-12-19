@@ -1,128 +1,72 @@
-import { Activity, FileSearch, Plus, ShieldCheck } from 'lucide-react';
-import type { CaseDetailResponse, HealthResponse } from '../types/api';
-import { verifyChainLinkage } from '../utils/format';
+import type { CaseDetailResponse } from '../types/api';
 import { Badge } from './Badge';
+import type { WorkspaceView } from './TopNav';
 
 interface AppHeaderProps {
-  health: HealthResponse | null;
-  healthError?: string | null;
+  currentView: WorkspaceView;
   activeCase: CaseDetailResponse | null;
-  onOpenAudit: () => void;
-  onNewCase: () => void;
 }
 
-export function AppHeader({
-  health,
-  healthError,
-  activeCase,
-  onOpenAudit,
-  onNewCase,
-}: AppHeaderProps) {
-  const isDemoFallback =
-    activeCase?.mode === 'demo_fallback' ||
-    (health !== null && health.storage_mode !== 'firestore_gcs');
+const VIEW_META: Record<WorkspaceView, { title: string; subtitle: string; eyebrow: string }> = {
+  dashboard: {
+    eyebrow: 'Overview',
+    title: 'Dashboard Overview',
+    subtitle: 'Case summary, APR comparison, document status & recent activity',
+  },
+  1: {
+    eyebrow: 'Step 01 of 04',
+    title: 'Case & Document Upload',
+    subtitle: 'Create a loan audit case and upload KFS, bank statement & app screenshots',
+  },
+  2: {
+    eyebrow: 'Step 02 of 04',
+    title: 'Reading & Verification',
+    subtitle: 'Inspect and verify extracted figures with exact document source references',
+  },
+  3: {
+    eyebrow: 'Step 03 of 04',
+    title: 'Financial Analysis',
+    subtitle: 'Disclosed vs. calculated effective APR, deductions & R1–R7 findings',
+  },
+  4: {
+    eyebrow: 'Step 04 of 04',
+    title: 'Approve & Complaint Draft',
+    subtitle: 'Explicit borrower approval, RB-IOS 2026 eligibility & grievance letter preparation',
+  },
+};
 
-  const chainCheck = activeCase ? verifyChainLinkage(activeCase.audit_events) : null;
+export function AppHeader({ currentView, activeCase }: AppHeaderProps) {
+  const meta = VIEW_META[currentView];
 
   return (
-    <header className="no-print sticky top-0 z-30 border-b border-[#1E2D45] bg-[#0B1220]/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#14B8A6]/40 bg-[#14B8A6]/10 text-[#14B8A6]">
-            <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
+    <div className="no-print border-b border-line bg-surface-card/70">
+      <div className="mx-auto flex max-w-[1360px] flex-wrap items-end justify-between gap-3 px-4 py-5 sm:px-6 lg:px-8">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-teal-700">
+              {meta.eyebrow}
+            </span>
+            {activeCase?.synthetic_badge && (
+              <Badge variant="amber" dot>
+                {activeCase.synthetic_badge}
+              </Badge>
+            )}
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="truncate text-[15px] font-semibold tracking-[-0.02em] text-[#F1F5F9]">
-                True-To-Cost
-              </span>
-              {activeCase?.synthetic_badge && (
-                <Badge variant="amber" className="hidden sm:inline-flex">
-                  {activeCase.synthetic_badge}
-                </Badge>
-              )}
-            </div>
-            <p className="hidden truncate text-[11px] text-[#94A3B8] sm:block">
-              Gemini reads. Code calculates. You approve.
-            </p>
-          </div>
+          <h1 className="mt-1 font-serif text-2xl font-semibold tracking-[-0.015em] text-navy-950 sm:text-[28px]">
+            {meta.title}
+          </h1>
+          <p className="mt-0.5 text-xs text-slate-600 sm:text-[13px]">{meta.subtitle}</p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-          {activeCase?.mode === 'demo_fallback' ? (
-            <Badge variant="amber">
-              <Activity className="h-3 w-3" />
-              <span className="hidden md:inline">DEMO FALLBACK</span>
-              <span className="md:hidden">DEMO</span>
-            </Badge>
-          ) : activeCase?.mode === 'live' ? (
-            <Badge variant="teal">
-              <Activity className="h-3 w-3" />
-              <span className="hidden md:inline">LIVE GEMINI</span>
-              <span className="md:hidden">LIVE</span>
-            </Badge>
-          ) : health ? (
-            <Badge variant={isDemoFallback ? 'amber' : 'teal'}>
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  isDemoFallback ? 'bg-[#F59E0B]' : 'bg-[#14B8A6]'
-                }`}
-              />
-              <span className="hidden md:inline">
-                {health.storage_mode === 'firestore_gcs'
-                  ? 'FIRESTORE + GCS'
-                  : `STORAGE: ${health.storage_mode.toUpperCase()}`}
-              </span>
-              <span className="md:hidden">
-                {health.storage_mode === 'firestore_gcs' ? 'CLOUD' : 'LOCAL'}
-              </span>
-            </Badge>
-          ) : healthError ? (
-            <Badge variant="rose">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#F43F5E]" />
-              <span title={healthError}>Backend offline</span>
-            </Badge>
-          ) : null}
-
-          {activeCase && (
-            <>
-              <span className="hidden rounded border border-[#1E2D45] bg-[#101A2E] px-2 py-1 font-mono text-[11px] text-[#94A3B8] lg:inline">
-                {activeCase.case_id.slice(0, 14)}
-              </span>
-
-              <button
-                type="button"
-                onClick={onOpenAudit}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#1E2D45] bg-[#101A2E] px-2.5 py-1.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#2D4263] hover:bg-[#15223B]"
-              >
-                <FileSearch className="h-3.5 w-3.5 text-[#14B8A6]" />
-                <span>Audit</span>
-                <span className="tabular-nums rounded bg-[#15223B] px-1.5 py-0.5 font-mono text-[10px] text-[#94A3B8]">
-                  {activeCase.audit_events.length}
-                </span>
-                {chainCheck && (
-                  <span
-                    title={chainCheck.reason}
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      chainCheck.valid ? 'bg-[#10B981]' : 'bg-[#F43F5E]'
-                    }`}
-                  />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={onNewCase}
-                className="inline-flex items-center gap-1 rounded-md border border-[#1E2D45] bg-transparent px-2.5 py-1.5 text-xs font-medium text-[#94A3B8] transition-colors hover:border-[#2D4263] hover:text-[#F1F5F9]"
-                title="Start a new case"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">New Case</span>
-              </button>
-            </>
-          )}
-        </div>
+        {activeCase && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-line bg-surface-subtle px-3 py-1 font-mono text-[11px] font-medium text-slate-700">
+              Case: {activeCase.case_id}
+            </span>
+            <Badge variant="navy">{activeCase.status}</Badge>
+          </div>
+        )}
       </div>
-    </header>
+    </div>
   );
 }
