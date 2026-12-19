@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { AuditDrawer } from './components/AuditDrawer';
 import { DashboardView } from './components/DashboardView';
+import { DemoPresenterBar } from './components/DemoPresenterBar';
 import { DraftStep } from './components/DraftStep';
 import { EvidenceDrawer } from './components/EvidenceDrawer';
 import { FindingsStep } from './components/FindingsStep';
@@ -10,6 +11,10 @@ import { ReadingStep } from './components/ReadingStep';
 import { TopNav, VIEW_PATHS, pathToView, type WorkspaceView } from './components/TopNav';
 import { UploadStep } from './components/UploadStep';
 import { AlertBanner } from './components/ui/AlertBanner';
+import { AnimatedToast, type ToastItem } from './components/ui/AnimatedToast';
+import { TopProgressBar } from './components/ui/Loader';
+import { PageReveal } from './components/ui/Motion';
+import { DashboardSkeleton } from './components/ui/States';
 import {
   ApiError,
   api,
@@ -40,8 +45,10 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [hydrating, setHydrating] = useState(true);
   const [banner, setBanner] = useState<BannerMessage | null>(null);
+  const [toast, setToast] = useState<ToastItem | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
   const staleRefreshInFlightRef = useRef(false);
+  const [demoGuideOpen, setDemoGuideOpen] = useState(false);
   const [evidenceState, setEvidenceState] = useState<{
     ref: SourceRef;
     label: string;
@@ -441,8 +448,26 @@ export function App() {
     navigate(1);
   }
 
+  function handleResetDemo() {
+    clearCaseSession();
+    setActiveCase(null);
+    setBanner(null);
+    navigate('dashboard');
+  }
+
+  useEffect(() => {
+    if (!banner) return;
+    setToast({
+      id: `${Date.now()}-${banner.title}`,
+      kind: banner.kind,
+      title: banner.title,
+      detail: banner.detail,
+    });
+  }, [banner]);
+
   return (
     <div className="flex min-h-screen flex-col text-slate-900">
+      <TopProgressBar active={busy || hydrating} />
       <TopNav
         currentView={view}
         activeCase={activeCase}
@@ -451,6 +476,21 @@ export function App() {
         onSelectView={(next) => navigate(next)}
         onOpenAudit={() => setAuditOpen(true)}
         onNewCase={handleNewCase}
+        demoGuideOpen={demoGuideOpen}
+        onToggleDemoGuide={() => setDemoGuideOpen((prev) => !prev)}
+      />
+
+      <DemoPresenterBar
+        open={demoGuideOpen}
+        currentView={view}
+        activeCase={activeCase}
+        health={health}
+        busy={busy}
+        onClose={() => setDemoGuideOpen(false)}
+        onLoadSample={handleLoadSample}
+        onNavigate={(next) => navigate(next)}
+        onOpenAudit={() => setAuditOpen(true)}
+        onResetDemo={handleResetDemo}
       />
 
       <AppHeader currentView={view} activeCase={activeCase} />
@@ -467,55 +507,57 @@ export function App() {
         )}
 
         {hydrating ? (
-          <div className="rounded-2xl border border-line bg-surface-card p-10 text-center text-xs text-slate-500 shadow-card">
-            Restoring active case session…
-          </div>
-        ) : view === 'dashboard' ? (
-          <DashboardView
-            activeCase={activeCase}
-            health={health}
-            busy={busy}
-            onStartNewCaseFlow={() => navigate(1)}
-            onLoadSample={handleLoadSample}
-            onNavigate={(next) => navigate(next)}
-            onOpenAudit={() => setAuditOpen(true)}
-          />
-        ) : view === 1 || !activeCase ? (
-          <UploadStep
-            activeCase={activeCase}
-            busy={busy}
-            onCreateCase={handleCreateCase}
-            onUploadDocuments={handleUploadDocuments}
-            onExtract={(id, forceReextract) => handleExtract(id, Boolean(forceReextract))}
-            onLoadSample={handleLoadSample}
-            onGoToReading={() => navigate(2)}
-          />
-        ) : view === 2 ? (
-          <ReadingStep
-            activeCase={activeCase}
-            busy={busy}
-            onExtract={(force) => handleExtract(activeCase.case_id, Boolean(force))}
-            onSaveExtraction={handleSaveExtraction}
-            onAnalyze={handleAnalyze}
-            onInspectEvidence={(ref, label) => setEvidenceState({ ref, label })}
-          />
-        ) : view === 3 ? (
-          <FindingsStep
-            activeCase={activeCase}
-            busy={busy}
-            onReanalyze={handleAnalyze}
-            onInspectEvidence={(ref, label) => setEvidenceState({ ref, label })}
-            onProceedToDraft={() => navigate(4)}
-          />
+          <DashboardSkeleton />
         ) : (
-          <DraftStep
-            activeCase={activeCase}
-            busy={busy}
-            onSaveGrievanceAndReanalyze={handleSaveGrievanceAndReanalyze}
-            onSubmitApprovals={handleSubmitApprovals}
-            onGenerateDraft={handleGenerateDraft}
-            onDownloadDraft={handleDownloadDraft}
-          />
+          <PageReveal key={String(view)}>
+            {view === 'dashboard' ? (
+              <DashboardView
+                activeCase={activeCase}
+                health={health}
+                busy={busy}
+                onStartNewCaseFlow={() => navigate(1)}
+                onLoadSample={handleLoadSample}
+                onNavigate={(next) => navigate(next)}
+                onOpenAudit={() => setAuditOpen(true)}
+              />
+            ) : view === 1 || !activeCase ? (
+              <UploadStep
+                activeCase={activeCase}
+                busy={busy}
+                onCreateCase={handleCreateCase}
+                onUploadDocuments={handleUploadDocuments}
+                onExtract={(id, forceReextract) => handleExtract(id, Boolean(forceReextract))}
+                onLoadSample={handleLoadSample}
+                onGoToReading={() => navigate(2)}
+              />
+            ) : view === 2 ? (
+              <ReadingStep
+                activeCase={activeCase}
+                busy={busy}
+                onExtract={(force) => handleExtract(activeCase.case_id, Boolean(force))}
+                onSaveExtraction={handleSaveExtraction}
+                onAnalyze={handleAnalyze}
+                onInspectEvidence={(ref, label) => setEvidenceState({ ref, label })}
+              />
+            ) : view === 3 ? (
+              <FindingsStep
+                activeCase={activeCase}
+                busy={busy}
+                onReanalyze={handleAnalyze}
+                onInspectEvidence={(ref, label) => setEvidenceState({ ref, label })}
+                onProceedToDraft={() => navigate(4)}
+              />
+            ) : (
+              <DraftStep
+                activeCase={activeCase}
+                busy={busy}
+                onSaveGrievanceAndReanalyze={handleSaveGrievanceAndReanalyze}
+                onSubmitApprovals={handleSubmitApprovals}
+                onGenerateDraft={handleGenerateDraft}
+                onDownloadDraft={handleDownloadDraft}
+              />
+            )}
+          </PageReveal>
         )}
       </main>
 
@@ -534,6 +576,8 @@ export function App() {
         health={health}
         onClose={() => setAuditOpen(false)}
       />
+
+      <AnimatedToast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }
