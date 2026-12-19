@@ -295,7 +295,7 @@ def test_invalid_borrower_input_returns_422_and_valid_details_fill() -> None:
         json={
             "borrower_name": "Aarav Mehta\n",
             "borrower_address": "12 MG Road\nPune 411001",
-            "borrower_contact": "aarav@example.invalid",
+            "borrower_contact": "aarav@example.invalid | +91-98765-00001",
             "letter_date": "2026-12-19",
             "bank_filing_date": "2026-12-19",
         },
@@ -304,7 +304,11 @@ def test_invalid_borrower_input_returns_422_and_valid_details_fill() -> None:
     body = ok_resp.json()
     assert "Aarav Mehta" in body["bank_letter"]
     assert "12 MG Road\nPune 411001" in body["bank_letter"]
-    assert "aarav@example.invalid" in body["bank_letter"]
+    assert "Contact:\naarav@example.invalid\n+91-98765-00001\n" in body["bank_letter"]
+    assert "aarav@example.invalid or +91-98765-00001." in body["bank_letter"]
+    assert "aarav@example.invalid | +91-98765-00001" not in body["bank_letter"]
+    assert "to be verified" not in body["bank_letter"].lower()
+    assert "verify_legal_reference: confirm RBI KFS wording before sending" in body["notes"]
     assert "[BORROWER_NAME]" not in body["placeholders"]
     assert "[BORROWER_ADDRESS]" not in body["placeholders"]
     assert "[BORROWER_CONTACT]" not in body["placeholders"]
