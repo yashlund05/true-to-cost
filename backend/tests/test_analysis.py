@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -195,13 +196,33 @@ def test_run_analysis_golden_case_numbers_and_findings() -> None:
     assert len([f for f in outcome.findings if f.rule_id == "R1"]) == 5
 
 
-def test_run_analysis_cached_kuber_extraction_undisclosed_total() -> None:
+def test_run_analysis_cached_extraction_matches_meridian_debits() -> None:
     case = _make_case(_load_cached_extraction_as_schema())
     outcome = run_analysis_full(case, include_explainer=False)
 
     assert outcome.analysis.total_undisclosed_charges_inr == pytest.approx(26720.0, abs=0.01)
     r1_findings = [f for f in outcome.findings if f.rule_id == "R1"]
-    assert len(r1_findings) == 4  # Kuber has 4 fee debits (vs Meridian's 5)
+    assert len(r1_findings) == 5  # Aligned with golden.json (5 Meridian debits)
+
+
+def test_cached_and_golden_r1_debit_sets_identical() -> None:
+    """Regression test: fail loudly if cached_extraction.json drifts from golden.json."""
+    golden_outcome = run_analysis_full(_make_case(_load_golden_extraction()), include_explainer=False)
+    cached_outcome = run_analysis_full(
+        _make_case(_load_cached_extraction_as_schema()), include_explainer=False
+    )
+
+    golden_r1 = Counter(
+        (f.rule_id, round(f.amount_impact_inr or 0.0, 2))
+        for f in golden_outcome.findings
+        if f.rule_id == "R1"
+    )
+    cached_r1 = Counter(
+        (f.rule_id, round(f.amount_impact_inr or 0.0, 2))
+        for f in cached_outcome.findings
+        if f.rule_id == "R1"
+    )
+    assert cached_r1 == golden_r1
 
 
 def test_run_analysis_explainer_failure_does_not_fail_analysis() -> None:

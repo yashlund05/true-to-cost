@@ -253,3 +253,61 @@ def test_approved_route_returns_200_draft_payload() -> None:
     assert body["claimed_amount"] == "4000.00"
     assert "Prepared with True-To-Cost. Not legal advice. No refund is promised." in body["bank_letter"]
     assert "2027-01-18" in body["rbi_draft"]  # 2026-12-19 + 30 days
+
+
+def test_invalid_borrower_input_returns_422_and_valid_details_fill() -> None:
+    store = InMemoryCaseStore()
+    audit = AuditLogger(store)
+    _seed_case(store, "case_borr")
+    client = _build_app(store, audit)
+
+    # Zero approvals still returns 403 even with borrower input present
+    r_gate = client.post(
+        "/api/cases/case_borr/draft",
+        json={"borrower_name": "Aarav", "letter_date": "2026-12-19"},
+    )
+    assert r_gate.status_code == 403
+    assert r_gate.json()["detail"]["code"] == "APPROVAL_REQUIRED"
+
+    assert (
+        client.post(
+            "/api/cases/case_borr/approvals",
+            json={"finding_id": "fnd_R1_01", "decision": "approve"},
+        ).status_code
+        == 200
+    )
+
+    bad_payloads = [
+        {"letter_date": "19-12-2026"},
+        {"letter_date": "2035-01-01"},
+        {"borrower_name": "A" * 81},
+        {"borrower_address": "L1\nL2\nL3\nL4\nL5"},
+        {"borrower_address": "X" * 241},
+        {"borrower_contact": "C" * 121},
+    ]
+    for bad in bad_payloads:
+        resp = client.post("/api/cases/case_borr/draft", json=bad)
+        assert resp.status_code == 422, f"Expected 422 for {bad}"
+        assert resp.json()["detail"]["code"] == "INVALID_BORROWER_INPUT"
+
+    ok_resp = client.post(
+        "/api/cases/case_borr/draft",
+        json={
+            "borrower_name": "Aarav Mehta\n",
+            "borrower_address": "12 MG Road\nPune 411001",
+            "borrower_contact": "aarav@example.invalid",
+            "letter_date": "2026-12-19",
+            "bank_filing_date": "2026-12-19",
+        },
+    )
+    assert ok_resp.status_code == 200
+    body = ok_resp.json()
+    assert "Aarav Mehta" in body["bank_letter"]
+    assert "12 MG Road\nPune 411001" in body["bank_letter"]
+    assert "aarav@example.invalid" in body["bank_letter"]
+    assert "[BORROWER_NAME]" not in body["placeholders"]
+    assert "[BORROWER_ADDRESS]" not in body["placeholders"]
+    assert "[BORROWER_CONTACT]" not in body["placeholders"]
+    assert "[BANK_DEADLINE]" not in body["placeholders"]
+    assert "[RBI_DEADLINE]" not in body["placeholders"]
+    assert "[BANK_REPLY_DATE]" in body["placeholders"]

@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.approvals import ApprovalGateException, record_approval, verify_chain
 from app.audit import AuditLogger
 from app.config import AppConfig, get_config
-from app.draft import draft_letters
+from app.draft import InvalidBorrowerInputError, draft_letters
 from app.store import CaseStore
 
 router = APIRouter(prefix="/api", tags=["draft"])
@@ -53,12 +53,17 @@ class ApprovalDecisionBody(BaseModel):
 class DraftLettersBody(BaseModel):
     """Request body for ``POST /api/cases/{case_id}/draft``.
 
-    Accepts optional dates only; ignores any approval data supplied by callers
-    because approvals are derived strictly from the server-side store.
+    Accepts optional borrower details and dates only; ignores any approval data
+    supplied by callers because approvals are derived strictly from the store.
+    Borrower details are validated and substituted strictly post-guard and are
+    never sent to Gemini, logged, or persisted.
     """
 
     model_config = ConfigDict(extra="ignore")
 
+    borrower_name: str | None = None
+    borrower_address: str | None = None
+    borrower_contact: str | None = None
     letter_date: str | None = None
     bank_filing_date: str | None = None
     bank_reply_date: str | None = None
@@ -115,6 +120,9 @@ def create_draft_letters(
         result = draft_letters(
             case,
             config=cfg,
+            borrower_name=req.borrower_name,
+            borrower_address=req.borrower_address,
+            borrower_contact=req.borrower_contact,
             letter_date=req.letter_date,
             bank_filing_date=req.bank_filing_date,
             bank_reply_date=req.bank_reply_date,
@@ -123,6 +131,11 @@ def create_draft_letters(
         raise HTTPException(
             status_code=exc.status_code,
             detail={"code": exc.code, "message": exc.message},
+        ) from exc
+    except InvalidBorrowerInputError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": exc.code, "message": str(exc)},
         ) from exc
 
     return {

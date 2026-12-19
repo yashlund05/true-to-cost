@@ -185,7 +185,7 @@ def _collect_allowed_values(
         allowed_dates.add(analysis.analyzed_at[:10])
 
     # Eligibility dates & reason
-    for key, value in eligibility.relevant_dates.items():
+    for value in eligibility.relevant_dates.values():
         if isinstance(value, str) and _ISO_DATE_RE.fullmatch(value):
             allowed_dates.add(value)
     _scan_text(eligibility.reason)
@@ -870,6 +870,177 @@ def _safe_date_iso(value: str | None) -> str | None:
         return None
 
 
+class InvalidBorrowerInputError(ValueError):
+    """Raised when optional borrower details or dates fail validation."""
+
+    code: str = "INVALID_BORROWER_INPUT"
+
+
+@_dataclass(frozen=True)
+class BorrowerInput:
+    """Validated optional borrower details substituted strictly post-guard."""
+
+    borrower_name: str | None = None
+    borrower_address: str | None = None
+    borrower_contact: str | None = None
+    letter_date: str | None = None
+    bank_filing_date: str | None = None
+    bank_reply_date: str | None = None
+
+
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_RAIL_PREFIX_RE = re.compile(
+    r"^(?:(?:NACH|IMPS|ACH|NEFT|RTGS|ECS)\s+DR\b)\s*(?:[/-]\s*)?",
+    re.IGNORECASE,
+)
+_HORIZ_WS_RE = re.compile(r"[ \t]+")
+_ANY_WS_RE = re.compile(r"\s+")
+_BORROWER_CAPS = {"borrower_name": 80, "borrower_address": 240, "borrower_contact": 120}
+_MAX_ADDRESS_LINE_BREAKS = 3
+_LETTER_DATE_MAX_DAYS = 731  # +/- ~2 years (accounts for leap years)
+_OTHER_DATE_MAX_DAYS = 3653  # +/- ~10 years
+
+
+def _clean_text_field(value: str | None, field_name: str, *, allow_newlines: bool = False) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise InvalidBorrowerInputError(f"{field_name} must be a string.")
+    cleaned = _CONTROL_CHAR_RE.sub("", value)
+    if allow_newlines:
+        cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
+        lines = [_HORIZ_WS_RE.sub(" ", ln).strip() for ln in cleaned.split("\n")]
+        lines = [ln for ln in lines if ln]
+        if len(lines) - 1 > _MAX_ADDRESS_LINE_BREAKS:
+            raise InvalidBorrowerInputError(
+                f"{field_name} may contain at most {_MAX_ADDRESS_LINE_BREAKS} line breaks."
+            )
+        cleaned = "\n".join(lines).strip()
+    else:
+        cleaned = _ANY_WS_RE.sub(" ", cleaned).strip()
+    if not cleaned:
+        return None
+    cap = _BORROWER_CAPS[field_name]
+    if len(cleaned) > cap:
+        raise InvalidBorrowerInputError(f"{field_name} must be at most {cap} characters.")
+    return cleaned
+
+
+def _validate_iso_date_field(
+    value: str | None,
+    field_name: str,
+    *,
+    max_days_from_today: int,
+) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise InvalidBorrowerInputError(f"{field_name} must be an ISO date string (YYYY-MM-DD).")
+    raw = _CONTROL_CHAR_RE.sub("", value).strip()
+    if not raw:
+        return None
+    try:
+        parsed = _parse_iso_date(raw)
+    except ValueError as exc:
+        raise InvalidBorrowerInputError(
+            f"{field_name} must be a valid ISO date in YYYY-MM-DD format."
+        ) from exc
+    today = date.today()
+    if abs((parsed - today).days) > max_days_from_today:
+        raise InvalidBorrowerInputError(
+            f"{field_name} is outside the allowed date range."
+        )
+    return parsed.isoformat()
+
+
+def validate_borrower_input(
+    *,
+    borrower_name: str | None = None,
+    borrower_address: str | None = None,
+    borrower_contact: str | None = None,
+    letter_date: str | None = None,
+    bank_filing_date: str | None = None,
+    bank_reply_date: str | None = None,
+) -> BorrowerInput:
+    """Validate optional borrower details and dates without storing or logging PII."""
+    clean_name = _clean_text_field(borrower_name, "borrower_name", allow_newlines=False)
+    clean_addr = _clean_text_field(borrower_address, "borrower_address", allow_newlines=True)
+    clean_contact = _clean_text_field(borrower_contact, "borrower_contact", allow_newlines=False)
+    clean_letter_date = _validate_iso_date_field(
+        letter_date, "letter_date", max_days_from_today=_LETTER_DATE_MAX_DAYS
+    )
+    clean_filing_date = _validate_iso_date_field(
+        bank_filing_date, "bank_filing_date", max_days_from_today=_OTHER_DATE_MAX_DAYS
+    )
+    clean_reply_date = _validate_iso_date_field(
+        bank_reply_date, "bank_reply_date", max_days_from_today=_OTHER_DATE_MAX_DAYS
+    )
+    if (
+        clean_filing_date
+        and clean_reply_date
+        and _parse_iso_date(clean_reply_date) < _parse_iso_date(clean_filing_date)
+    ):
+        raise InvalidBorrowerInputError(
+            "bank_reply_date cannot be earlier than bank_filing_date."
+        )
+    return BorrowerInput(
+        borrower_name=clean_name,
+        borrower_address=clean_addr,
+        borrower_contact=clean_contact,
+        letter_date=clean_letter_date,
+        bank_filing_date=clean_filing_date,
+        bank_reply_date=clean_reply_date,
+    )
+
+
+def clean_charge_label(raw_description: str, *, max_len: int = 60) -> str:
+    """Build a readable charge label from a statement description without cutting mid-word."""
+    text = _mask_text(raw_description or "")
+    text = _RAIL_PREFIX_RE.sub("", text.strip())
+    text = _ANY_WS_RE.sub(" ", text).strip(" /-")
+    if len(text) <= max_len:
+        return text
+    limit = max(1, max_len - 1)
+    cut = text.rfind(" ", 0, limit + 1)
+    if cut <= 0:
+        return text[:limit].rstrip(" /-") + "…"
+    return text[:cut].rstrip(" /-") + "…"
+
+
+def _extract_full_description(
+    finding: Finding,
+    statement_txs: list[Any],
+    quote: str | None,
+) -> str:
+    """Resolve the full structured statement description for a debit-level finding."""
+    for tx in statement_txs:
+        tx_quote = tx.source_ref.quote if (tx.source_ref and tx.source_ref.quote) else None
+        if quote and tx_quote and _mask_text(tx_quote) == quote:
+            return tx.description
+    if finding.amount_impact_inr is not None:
+        target_amt = _d_paise(finding.amount_impact_inr)
+        matches = [
+            tx
+            for tx in statement_txs
+            if _d_paise(tx.debit_inr) == target_amt
+        ]
+        if len(matches) == 1:
+            return matches[0].description
+        if matches and finding.summary:
+            for tx in matches:
+                if tx.tx_date in finding.summary:
+                    return tx.description
+    if quote and "|" in quote:
+        segments = [seg.strip() for seg in quote.split("|")]
+        if len(segments) >= 3:
+            return f"{segments[1]} / {segments[2]}" if len(segments) >= 4 else segments[1]
+        if len(segments) >= 2:
+            return segments[1]
+    if "(" in finding.title and finding.title.endswith(")"):
+        return finding.title.split("(", 1)[1][:-1].strip()
+    return finding.title
+
+
 def _sanitize_untrusted(text: str) -> str:
     return _CLOSING_DOC_TAG_RE.sub("[/document_data]", _mask_text(text))
 
@@ -972,10 +1143,14 @@ def build_letter_facts(
                 charge_date = m_dt.group(1)
                 allowed_dates.add(charge_date)
 
-        # Clean charge name from title without inventing details
-        charge_name = _mask_text(f.title)
-        if "(" in f.title and f.title.endswith(")"):
-            charge_name = _mask_text(f.title.split("(", 1)[1][:-1].strip())
+        # Build clean human-readable charge label from structured statement description
+        # (never use rules.py's [:48] mid-word truncated title for debit-level items).
+        if is_debit:
+            stmt_txs = statement.transactions if statement else []
+            full_desc = _extract_full_description(f, stmt_txs, quote)
+            charge_name = clean_charge_label(full_desc)
+        else:
+            charge_name = _mask_text(f.title)
 
         charge_facts.append(
             ApprovedChargeFact(
@@ -1106,7 +1281,8 @@ def build_letter_facts(
 def _render_findings_lines(facts: LetterFacts) -> str:
     lines: list[str] = []
     for idx, item in enumerate(facts.approved_findings, start=1):
-        parts = [f"{idx}. {item.title}"]
+        display_label = item.charge_name if item.is_debit_level else item.title
+        parts = [f"{idx}. {display_label}"]
         if item.charge_date:
             parts.append(f"Date: {item.charge_date}")
         if item.is_debit_level and item.amount_inr is not None:
@@ -1211,36 +1387,37 @@ def _validate_phase6_letters(
     facts: LetterFacts,
     unapproved_findings: list[Finding],
 ) -> list[str]:
-    """Post-generation guards: numbers, dates, effective APR, citations, leaks, footer."""
-    issues: list[str] = []
+    """Post-generation guards returning machine-only reason codes (never rejected text)."""
+    reasons: list[str] = []
     allowed_nums = _allowed_numbers_for_facts(facts)
 
-    # Strip boilerplate date/source quotes when running the number guard on user-facing prose
-    # so only verified LetterFacts numbers pass.
-    for label, text in (("bank_letter", bank_letter), ("rbi_draft", rbi_draft)):
+    for text in (bank_letter, rbi_draft):
         if PHASE6_MANDATORY_FOOTER not in text:
-            issues.append(f"{label}: missing mandatory footer")
+            reasons.append("gemini_rejected:missing_boilerplate")
 
-        ok_nums, bad_tokens = _verify_numbers(text, allowed_nums)
+        ok_nums, _bad_tokens = _verify_numbers(text, allowed_nums)
         if not ok_nums:
-            issues.append(f"{label}: unverified numbers {bad_tokens}")
+            reasons.append("gemini_rejected:invented_amount")
 
         for m in _ISO_DATE_RE.finditer(text):
             if m.group(1) not in facts.allowed_dates:
-                issues.append(f"{label}: unverified date {m.group(1)}")
+                reasons.append("gemini_rejected:unverified_date")
+                break
 
         for eff in facts.forbidden_effective_aprs:
             if eff and re.search(rf"\b{re.escape(eff)}\b", text):
-                issues.append(f"{label}: forbidden effective APR {eff}")
+                reasons.append("gemini_rejected:forbidden_effective_apr")
+                break
 
         for pat in _FORBIDDEN_CITATION_PATTERNS:
             if pat.search(text):
-                issues.append(f"{label}: forbidden citation/wording ({pat.pattern})")
+                reasons.append("gemini_rejected:forbidden_citation")
+                break
 
     if _rbi_heading(facts.bank_deadline) not in rbi_draft:
-        issues.append("rbi_draft: missing mandatory heading")
+        reasons.append("gemini_rejected:missing_boilerplate")
     if "https://cms.rbi.org.in" not in rbi_draft or "crpc@rbi.org.in" not in rbi_draft:
-        issues.append("rbi_draft: missing filing channels")
+        reasons.append("gemini_rejected:missing_boilerplate")
 
     # Leak guard: rejected/unapproved findings' distinctive titles or amounts must not appear
     approved_amounts = {
@@ -1249,19 +1426,64 @@ def _validate_phase6_letters(
         if item.is_debit_level and item.amount_inr is not None
     }
     approved_titles = {item.title.lower() for item in facts.approved_findings}
-    combined_low = f"{bank_letter}\n{rbi_draft}".lower()
+    combined = f"{bank_letter}\n{rbi_draft}"
+    combined_low = combined.lower()
     for uf in unapproved_findings:
         uf_title = (uf.title or "").strip().lower()
         if len(uf_title) >= 12 and uf_title not in approved_titles and uf_title in combined_low:
-            issues.append(f"leak: unapproved finding title '{uf.title[:32]}'")
+            reasons.append("gemini_rejected:unapproved_leak")
+            break
         if uf.rule_id in DEBIT_LEVEL_RULES and uf.amount_impact_inr is not None:
             uf_dec = _d_paise(uf.amount_impact_inr)
             if uf_dec is not None:
                 uf_amt_str = f"{uf_dec:,.2f}"
-                if uf_amt_str not in approved_amounts and uf_amt_str in f"{bank_letter}\n{rbi_draft}":
-                    issues.append(f"leak: unapproved debit amount {uf_amt_str}")
+                if uf_amt_str not in approved_amounts and uf_amt_str in combined:
+                    reasons.append("gemini_rejected:unapproved_leak")
+                    break
 
-    return issues
+    return list(dict.fromkeys(reasons))
+
+
+def _apply_borrower_substitution(
+    bank_letter: str,
+    rbi_draft: str,
+    borrower: BorrowerInput,
+    base_placeholders: list[str],
+) -> tuple[str, str, list[str]]:
+    """Substitute ONLY known borrower placeholders strictly AFTER Gemini & guards."""
+    replacements = {
+        "[BORROWER_NAME]": borrower.borrower_name,
+        "[BORROWER_ADDRESS]": borrower.borrower_address,
+        "[BORROWER_CONTACT]": borrower.borrower_contact,
+    }
+    active_map = {k: v for k, v in replacements.items() if v is not None}
+    if active_map:
+        # Single-pass replacement prevents placeholder-chaining (e.g. name="[BORROWER_CONTACT]").
+        token_re = re.compile("|".join(re.escape(k) for k in active_map))
+        bank_letter = token_re.sub(lambda m: active_map[m.group(0)], bank_letter)
+        rbi_draft = token_re.sub(lambda m: active_map[m.group(0)], rbi_draft)
+
+    # Recompute unfilled placeholders strictly from tokens still present in output.
+    remaining_tokens = set(_PLACEHOLDER_RE.findall(f"{bank_letter}\n{rbi_draft}"))
+    known_tokens = {
+        "[BORROWER_NAME]",
+        "[BORROWER_ADDRESS]",
+        "[BORROWER_CONTACT]",
+        "[LENDER_NAME]",
+        "[GRIEVANCE_OFFICER_NAME]",
+        "[LOAN_ACCOUNT_LAST4]",
+        "[LETTER_DATE]",
+        "[BANK_FILING_DATE]",
+        "[BANK_REPLY_DATE]",
+        "[BANK_DEADLINE]",
+        "[RBI_DEADLINE]",
+    }
+    still_unfilled = sorted(
+        tok
+        for tok in (set(base_placeholders) | remaining_tokens)
+        if tok in remaining_tokens and tok in known_tokens
+    )
+    return bank_letter, rbi_draft, still_unfilled
 
 
 def _call_draft_model_with_timeout(fn: Callable[[], Any], timeout_s: float) -> Any:
@@ -1284,20 +1506,36 @@ def draft_letters(
     letter_date: str | None = None,
     bank_filing_date: str | None = None,
     bank_reply_date: str | None = None,
+    borrower_name: str | None = None,
+    borrower_address: str | None = None,
+    borrower_contact: str | None = None,
     timeout_seconds: float = DRAFT_TIMEOUT_SECONDS,
 ) -> DraftLettersResult:
     """Draft bank grievance letter and RB-IOS 2026 draft through the single approval gate.
 
-    Uses ``config.gemini_model_drafting`` when available; falls back to the deterministic
-    template on timeout, API error, missing config, or any post-generation guard failure.
+    - Gate check runs FIRST so zero approvals always raises 403 APPROVAL_REQUIRED.
+    - Borrower name/address/contact are validated and substituted strictly AFTER Gemini
+      generation and post-generation guards — real values never enter prompts, logs,
+      audit notes, or the store.
+    - When a Gemini draft is rejected or fails, ONLY machine reason codes are appended
+      to ``notes`` (never rejected prose).
     """
     approved = _get_approved_findings(case)  # Single gate path (403/409)
-    facts = build_letter_facts(
-        case,
-        approved,
+    borrower = validate_borrower_input(
+        borrower_name=borrower_name,
+        borrower_address=borrower_address,
+        borrower_contact=borrower_contact,
         letter_date=letter_date,
         bank_filing_date=bank_filing_date,
         bank_reply_date=bank_reply_date,
+    )
+
+    facts = build_letter_facts(
+        case,
+        approved,
+        letter_date=borrower.letter_date,
+        bank_filing_date=borrower.bank_filing_date,
+        bank_reply_date=borrower.bank_reply_date,
     )
 
     approved_ids = {f.finding_id for f in approved}
@@ -1312,22 +1550,28 @@ def draft_letters(
     model_id = (cfg.gemini_model_drafting or "").strip()
     start = _time.monotonic()
 
-    def _use_template() -> DraftLettersResult:
+    def _use_template(reason_codes: list[str] | None = None) -> DraftLettersResult:
         bank_t, rbi_t = _render_template_letters(facts)
-        found_ph = sorted(set(facts.placeholders) | set(_PLACEHOLDER_RE.findall(f"{bank_t}\n{rbi_t}")))
+        bank_final, rbi_final, unfilled = _apply_borrower_substitution(
+            bank_t, rbi_t, borrower, facts.placeholders
+        )
+        notes_out = list(facts.notes)
+        for code in reason_codes or []:
+            if code not in notes_out:
+                notes_out.append(code)
         latency = int((_time.monotonic() - start) * 1000)
         _p6_logger.info(
             "draft_completed model_id=%s latency_ms=%d drafted_by=template approved_count=%d placeholder_count=%d",
             model_id or "none",
             latency,
             len(approved),
-            len(found_ph),
+            len(unfilled),
         )
         return DraftLettersResult(
-            bank_letter=bank_t,
-            rbi_draft=rbi_t,
-            placeholders=found_ph,
-            notes=list(facts.notes),
+            bank_letter=bank_final,
+            rbi_draft=rbi_final,
+            placeholders=unfilled,
+            notes=notes_out,
             drafted_by="template",
             claimed_amount=facts.claimed_amount,
         )
@@ -1335,7 +1579,8 @@ def draft_letters(
     if not model_id or (client is None and not cfg.gemini_configured):
         return _use_template()
 
-    # Build sanitized prompt with LetterFacts strictly inside <document_data>
+    # Build sanitized prompt with LetterFacts strictly inside <document_data>.
+    # Borrower name/address/contact are NEVER included here.
     facts_payload = {
         "lender_name": _sanitize_untrusted(facts.lender_name),
         "grievance_officer": _sanitize_untrusted(facts.grievance_officer),
@@ -1357,7 +1602,7 @@ def draft_letters(
         "rb_ios_reference_text": facts.rb_ios_reference_text,
         "approved_findings": [
             {
-                "title": _sanitize_untrusted(it.title),
+                "title": _sanitize_untrusted(it.charge_name if it.is_debit_level else it.title),
                 "charge_name": _sanitize_untrusted(it.charge_name),
                 "date": it.charge_date,
                 "amount_inr": f"{it.amount_inr:.2f}" if (it.is_debit_level and it.amount_inr is not None) else None,
@@ -1373,6 +1618,7 @@ def draft_letters(
         f"<document_data>\n{doc_blob}\n</document_data>"
     )
 
+    last_failure_code = "gemini_error"
     try:
         from google import genai
         from google.genai import types
@@ -1398,47 +1644,61 @@ def draft_letters(
                 if isinstance(candidate_text, str) and candidate_text.strip():
                     raw_text = candidate_text.strip()
                     break
-            except Exception:  # noqa: BLE001, S112 — retry once on transient SDK/timeout error, then fallback
-                continue
+                last_failure_code = "gemini_invalid_json"
+            except TimeoutError:
+                last_failure_code = "gemini_timeout"
+            except Exception:  # noqa: BLE001 — retry once on transient SDK/network error, then fallback
+                last_failure_code = "gemini_error"
 
         if not raw_text:
-            return _use_template()
+            return _use_template([last_failure_code])
 
-        parsed = _json.loads(raw_text)
+        try:
+            parsed = _json.loads(raw_text)
+        except ValueError:
+            return _use_template(["gemini_invalid_json"])
+
+        if not isinstance(parsed, dict):
+            return _use_template(["gemini_invalid_json"])
+
         bank_body = str(parsed.get("bank_letter") or "").strip()
         rbi_body = str(parsed.get("rbi_draft") or "").strip()
         if not bank_body or not rbi_body:
-            return _use_template()
+            return _use_template(["gemini_invalid_json"])
 
         # Code always attaches mandatory footer, RBI heading, checklist & filing channels.
-        bank_final = f"{bank_body}\n\n{PHASE6_MANDATORY_FOOTER}"
-        rbi_final = (
+        bank_guarded = f"{bank_body}\n\n{PHASE6_MANDATORY_FOOTER}"
+        rbi_guarded = (
             f"{_rbi_heading(facts.bank_deadline)}\n\n"
             f"{rbi_body}\n\n"
             f"{_rbi_checklist_block()}\n\n"
             f"{PHASE6_MANDATORY_FOOTER}"
         )
 
-        violations = _validate_phase6_letters(bank_final, rbi_final, facts, unapproved)
-        if violations:
-            return _use_template()
+        # Guards run BEFORE borrower detail substitution so untrusted user values
+        # never break the guard or get checked as model output.
+        reason_codes = _validate_phase6_letters(bank_guarded, rbi_guarded, facts, unapproved)
+        if reason_codes:
+            return _use_template(reason_codes)
 
-        found_ph = sorted(set(facts.placeholders) | set(_PLACEHOLDER_RE.findall(f"{bank_final}\n{rbi_final}")))
+        bank_final, rbi_final, unfilled = _apply_borrower_substitution(
+            bank_guarded, rbi_guarded, borrower, facts.placeholders
+        )
         latency = int((_time.monotonic() - start) * 1000)
         _p6_logger.info(
             "draft_completed model_id=%s latency_ms=%d drafted_by=gemini approved_count=%d placeholder_count=%d",
             model_id,
             latency,
             len(approved),
-            len(found_ph),
+            len(unfilled),
         )
         return DraftLettersResult(
             bank_letter=bank_final,
             rbi_draft=rbi_final,
-            placeholders=found_ph,
+            placeholders=unfilled,
             notes=list(facts.notes),
             drafted_by="gemini",
             claimed_amount=facts.claimed_amount,
         )
     except Exception:  # noqa: BLE001 — guaranteed template fallback on any draft failure
-        return _use_template()
+        return _use_template([last_failure_code])
