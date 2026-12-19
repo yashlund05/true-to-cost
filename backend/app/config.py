@@ -7,12 +7,15 @@ No model IDs or secrets are hardcoded in business logic.
 
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PLACEHOLDER_KEYS = frozenset(
@@ -128,7 +131,15 @@ class AppConfig(BaseSettings):
 @lru_cache(maxsize=1)
 def get_config() -> AppConfig:
     """Return the cached singleton AppConfig instance."""
-    return AppConfig()
+    cfg = AppConfig()
+    if cfg.is_production and cfg.effective_storage_mode == "memory":
+        logger.warning(
+            "Running with APP_ENV=%s and STORAGE_MODE=%s: in-memory state is per instance; "
+            "deploy Cloud Run with --max-instances=1 until a shared storage backend is verified.",
+            cfg.app_env,
+            cfg.storage_mode,
+        )
+    return cfg
 
 
 def clear_config_cache() -> None:

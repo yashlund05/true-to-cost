@@ -689,7 +689,6 @@ from concurrent.futures import ThreadPoolExecutor as _ThreadPoolExecutor
 from concurrent.futures import TimeoutError as _FuturesTimeoutError
 from dataclasses import dataclass as _dataclass
 from dataclasses import field as _field
-from datetime import timedelta as _timedelta
 from decimal import ROUND_HALF_UP as _ROUND_HALF_UP
 from decimal import Decimal as _Decimal
 from typing import Literal as _Literal
@@ -711,7 +710,9 @@ from .engine.cashflows import (
 from .engine.cashflows import (
     calculate_net_disbursed_amount as _calc_net_disbursed,
 )
+from .engine.dates import bank_deadline as compute_bank_deadline
 from .engine.dates import parse_iso_date as _parse_iso_date
+from .engine.dates import rbi_deadline as compute_rbi_deadline
 from .explain import verify_explanation_numbers as _verify_numbers
 from .mask import mask_text as _mask_text
 from .schemas import CaseRecord as _CaseRecord
@@ -1098,17 +1099,12 @@ def build_letter_facts(
         if not d.startswith("["):
             allowed_dates.add(d)
 
-    # Deadlines via engine/dates.py parse_iso_date
+    # Deadlines via engine/dates.py single source of truth
     if not f_date.startswith("["):
-        filed_dt = _parse_iso_date(f_date)
-        bank_dl_dt = filed_dt + _timedelta(days=BANK_REPLY_WINDOW_DAYS)
-        bank_deadline = bank_dl_dt.isoformat()
+        bank_deadline = compute_bank_deadline(f_date).isoformat()
         allowed_dates.add(bank_deadline)
-        base_dt = bank_dl_dt
-        if not r_date.startswith("["):
-            reply_dt = _parse_iso_date(r_date)
-            base_dt = max(base_dt, reply_dt)
-        rbi_deadline = (base_dt + _timedelta(days=RBI_FILING_WINDOW_DAYS)).isoformat()
+        reply_input = None if r_date.startswith("[") else r_date
+        rbi_deadline = compute_rbi_deadline(f_date, reply_input).isoformat()
         allowed_dates.add(rbi_deadline)
     else:
         bank_deadline = "[BANK_DEADLINE]"

@@ -4,7 +4,16 @@
 # Stage 2: Python slim runtime running FastAPI and serving frontend/dist
 #
 # Target Cloud Run profile:
-#   min-instances=1, cpu=2, memory=1Gi, timeout=120s, port=8080
+#   min-instances=1, max-instances=1 (required while STORAGE_MODE=memory),
+#   cpu=2, memory=1Gi, timeout=120s, port=8080
+#
+# Storage scaling warning:
+#   STORAGE_MODE defaults to "memory" when unset, so cases and sessions live
+#   per container instance. Deploy with --max-instances=1 while using memory
+#   storage. Before scaling out (--max-instances > 1), switch to a verified
+#   shared backend (STORAGE_MODE=firestore_gcs with GCS_BUCKET and
+#   FIRESTORE_DATABASE) after resolving QA-01 and QA-02 in
+#   docs/phase-reports/PHASE_09_INDEPENDENT_AUDIT.md.
 #
 # Repository layout:
 #   - frontend/package.json, frontend/package-lock.json, frontend/src/...

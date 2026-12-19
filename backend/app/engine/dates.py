@@ -6,10 +6,13 @@ Zero external dependencies. Strict ISO-8601 (YYYY-MM-DD) parsing.
 from __future__ import annotations
 
 import calendar
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import re
 
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+BANK_WAIT_DAYS = 30
+RBI_FILING_WINDOW_DAYS = 90
 
 
 def parse_iso_date(value: str | date) -> date:
@@ -54,3 +57,29 @@ def build_monthly_due_dates(first_due_date: date | str, tenure_months: int) -> l
         raise ValueError(f"tenure_months must be a positive integer, got {tenure_months!r}")
     start = parse_iso_date(first_due_date)
     return [add_months(start, offset) for offset in range(tenure_months)]
+
+
+def bank_deadline(filed_date: date | str) -> date:
+    """Return the 30-day Regulated Entity response deadline (``filed_date + 30 days``).
+
+    Rule (RB-IOS 2026, AS_OF 2026-12-19): calendar-day addition with no weekend or
+    holiday shifting, as recorded in ``docs/COMPLAINT_ELIGIBILITY_SPEC.md`` and
+    ``docs/regulatory_facts.md``.
+    """
+    return parse_iso_date(filed_date) + timedelta(days=BANK_WAIT_DAYS)
+
+
+def rbi_deadline(
+    filed_date: date | str,
+    reply_date: date | str | None = None,
+) -> date:
+    """Return the 90-day RBI Ombudsman filing deadline.
+
+    Rule (RB-IOS 2026, AS_OF 2026-12-19): ``max(reply_date, filed_date + 30 days) + 90 days``
+    (or ``(filed_date + 30 days) + 90 days`` when ``reply_date`` is ``None``). Calendar-day
+    addition with no weekend or holiday shifting, as recorded in
+    ``docs/COMPLAINT_ELIGIBILITY_SPEC.md`` and ``docs/regulatory_facts.md``.
+    """
+    wait_expiry = bank_deadline(filed_date)
+    anchor = max(wait_expiry, parse_iso_date(reply_date)) if reply_date is not None else wait_expiry
+    return anchor + timedelta(days=RBI_FILING_WINDOW_DAYS)
