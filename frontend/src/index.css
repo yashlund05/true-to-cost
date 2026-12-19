@@ -2,16 +2,37 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg-canvas: #f4f6fa;
+  --bg-card: #ffffff;
+  --bg-subtle: #f8f9fc;
+  --bg-muted: #eef1f6;
+  --border-default: #e2e7f0;
+  --border-strong: #cbd3e1;
+  --ink-primary: #0b1b36;
+  --ink-secondary: #475569;
+  --ink-muted: #64748b;
+  --brand-navy: #0b1b36;
+  --brand-navy-soft: #1c396b;
+  --accent-gold: #c8a45d;
+  --accent-gold-hover: #b89146;
+}
+
 @layer base {
   html,
   body {
-    background-color: #0b1220;
-    color: #f1f5f9;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
     font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   }
 
   * {
-    border-color: #1e2d45;
+    border-color: var(--border-default);
+  }
+
+  :focus-visible {
+    outline: 2px solid #c8a45d;
+    outline-offset: 2px;
   }
 }
 
@@ -19,37 +40,56 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Restrained scrollbar for dark navy surfaces */
+.olive-kpi-surface,
+.vantage-navy-surface {
+  background: linear-gradient(120deg, #0b1b36 0%, #102447 55%, #1c396b 100%);
+}
+
+.olive-sidebar-surface {
+  background: #ffffff;
+}
+
+.gold-pill-gradient {
+  background: linear-gradient(135deg, #e5d1a1 0%, #c8a45d 60%, #b89146 100%);
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #eef1f6 25%, #f8f9fc 50%, #eef1f6 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.8s ease-in-out infinite;
+}
+
+/* Crisp subtle scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b1220;
+  background: #f4f6fa;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e2d45;
-  border-radius: 4px;
+  background: #cbd3e1;
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #2d4263;
+  background: #94a3b8;
 }
 
-/* Print layout for PDF export of grievance drafts */
+/* Print layout for formal PDF/letter export of grievance drafts */
 @media print {
   body {
     background: #ffffff !important;
-    color: #111827 !important;
+    color: #0b1b36 !important;
   }
   .no-print {
     display: none !important;
   }
   .print-only-card {
     background: #ffffff !important;
-    color: #111827 !important;
+    color: #0b1b36 !important;
     border: none !important;
     padding: 0 !important;
     box-shadow: none !important;

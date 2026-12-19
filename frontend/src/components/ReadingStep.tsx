@@ -2,9 +2,13 @@ import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  CheckCircle2,
   Cpu,
   FileSearch,
-  Loader2,
+  FileSpreadsheet,
+  FileText,
+  Image as ImageIcon,
+  Pencil,
   RefreshCw,
   Save,
   Sparkles,
@@ -16,6 +20,23 @@ import type {
 } from '../types/api';
 import { docTypeLabel, formatBytes, formatINR } from '../utils/format';
 import { Badge } from './Badge';
+import {
+  Button,
+  Card,
+  CardBody,
+  CardFooter,
+  CardHeader,
+  DataTable,
+  DataTableCell,
+  DataTableContainer,
+  DataTableHead,
+  DataTableHeaderCell,
+  DataTableRow,
+  EmptyState,
+  FormField,
+  Input,
+  SegmentedTabs,
+} from './ui';
 
 interface ReadingStepProps {
   activeCase: CaseDetailResponse;
@@ -25,6 +46,9 @@ interface ReadingStepProps {
   onAnalyze: () => Promise<void>;
   onInspectEvidence: (ref: SourceRef, label: string) => void;
 }
+
+type ReviewTab = 'kfs' | 'statement' | 'claims';
+type TxFilter = 'all' | 'flagged';
 
 export function ReadingStep({
   activeCase,
@@ -38,6 +62,9 @@ export function ReadingStep({
   const kfs = extraction?.kfs;
   const stmt = extraction?.statement;
   const shot = extraction?.screenshot;
+
+  const [activeTab, setActiveTab] = useState<ReviewTab>('kfs');
+  const [txFilter, setTxFilter] = useState<TxFilter>('all');
 
   const [lenderName, setLenderName] = useState('');
   const [borrowerName, setBorrowerName] = useState('');
@@ -106,6 +133,10 @@ export function ReadingStep({
     return Number.isFinite(n) ? n : undefined;
   }
 
+  function isModified(fieldPath: string): boolean {
+    return Boolean(extraction?.modified_fields.includes(fieldPath));
+  }
+
   async function handleSave() {
     if (!extraction) return;
     await onSaveExtraction({
@@ -131,89 +162,152 @@ export function ReadingStep({
 
   if (!extraction) {
     return (
-      <div className="rounded-lg border border-[#1E2D45] bg-[#101A2E] p-8 text-center">
-        <Sparkles className="mx-auto h-6 w-6 text-[#14B8A6]" />
-        <h2 className="mt-3 text-base font-semibold text-[#F1F5F9]">
-          Documents ready for multimodal extraction
-        </h2>
-        <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#94A3B8]">
-          {activeCase.documents.length} document{activeCase.documents.length === 1 ? '' : 's'}{' '}
-          uploaded. Run extraction to pull KFS terms, statement debits, and app claims with
-          SourceRef provenance.
-        </p>
-        <button
-          type="button"
-          disabled={busy || activeCase.documents.length === 0}
-          onClick={() => onExtract(false)}
-          className="mt-5 inline-flex items-center gap-2 rounded-md bg-[#14B8A6] px-5 py-2.5 text-xs font-semibold text-[#0B1220] hover:bg-[#0D9488] hover:text-[#F1F5F9] disabled:opacity-50"
-        >
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-          Run Extraction
-        </button>
-      </div>
+      <Card>
+        <EmptyState
+          icon={<Sparkles className="h-6 w-6" />}
+          title="Documents ready for multimodal extraction"
+          description={`${activeCase.documents.length} document${
+            activeCase.documents.length === 1 ? '' : 's'
+          } uploaded. Run extraction to pull KFS terms, bank statement debits, and app marketing claims with SourceRef citations.`}
+          action={
+            <Button
+              variant="primary"
+              size="lg"
+              pill
+              loading={busy}
+              disabled={activeCase.documents.length === 0}
+              onClick={() => void onExtract(false)}
+              leftIcon={<Sparkles className="h-4 w-4" />}
+            >
+              Run Extraction
+            </Button>
+          }
+        />
+      </Card>
     );
   }
 
+  const transactions = stmt?.transactions ?? [];
+  const flaggedCount = transactions.filter((t) => t.is_suspicious_charge).length;
+  const visibleTransactions =
+    txFilter === 'flagged' ? transactions.filter((t) => t.is_suspicious_charge) : transactions;
+
+  const kfsEditableFields = [
+    { id: 'lender', path: 'kfs.lender_name', label: 'Lender Name', value: lenderName, set: setLenderName, type: 'text' },
+    { id: 'borrower', path: 'kfs.borrower_name', label: 'Borrower Name', value: borrowerName, set: setBorrowerName, type: 'text' },
+    { id: 'principal', path: 'kfs.principal_amount_inr', label: 'Sanctioned Principal (INR)', value: principal, set: setPrincipal, type: 'number' },
+    { id: 'net-disb', path: 'kfs.net_disbursed_amount_inr', label: 'KFS Net Disbursed (INR)', value: netDisbursed, set: setNetDisbursed, type: 'number' },
+    { id: 'tenure', path: 'kfs.tenure_months', label: 'Tenure (Months)', value: tenureMonths, set: setTenureMonths, type: 'number' },
+    { id: 'rate', path: 'kfs.interest_rate_pct', label: 'Stated Interest Rate (% p.a.)', value: interestRate, set: setInterestRate, type: 'number' },
+    { id: 'disclosed-apr', path: 'kfs.disclosed_apr_pct', label: 'KFS Disclosed APR (%)', value: disclosedApr, set: setDisclosedApr, type: 'number' },
+    { id: 'emi', path: 'kfs.emi_amount_inr', label: 'EMI Amount (INR)', value: emiAmount, set: setEmiAmount, type: 'number' },
+  ];
+
+  const pipelineSteps = [
+    { label: 'Documents Uploaded', done: activeCase.documents.length > 0 },
+    { label: 'Gemini Reading', done: true },
+    { label: 'Borrower Review', done: extraction.user_confirmed || extraction.modified_fields.length > 0 },
+    { label: 'Python APR Engine', done: Boolean(activeCase.analysis) && !activeCase.analysis?.stale },
+  ];
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 rounded-lg border border-[#1E2D45] bg-[#101A2E] p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="teal" className="tabular-nums">
-            Extraction v{extraction.extraction_version}
-          </Badge>
-          {activeCase.mode === 'demo_fallback' && (
-            <Badge variant="amber">DEMO FALLBACK (CACHED/SYNTHETIC)</Badge>
-          )}
-          <Badge variant="slate">
-            <Cpu className="h-3 w-3 text-[#14B8A6]" />
-            {activeCase.tool_call_traces.length} compute_apr call
-            {activeCase.tool_call_traces.length === 1 ? '' : 's'}
-          </Badge>
-          {extraction.user_confirmed && <Badge variant="emerald">Reviewed</Badge>}
+    <div className="space-y-6">
+      {/* 4-Stage Pipeline Card */}
+      <Card padded>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {pipelineSteps.map((st, idx) => (
+            <div
+              key={st.label}
+              className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 ${
+                st.done
+                  ? 'border-emerald-200 bg-emerald-50/50 text-emerald-900'
+                  : 'border-line bg-surface-subtle text-slate-600'
+              }`}
+            >
+              {st.done ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              ) : (
+                <span className="tabular-nums flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-line-strong bg-white text-[10px] font-semibold text-slate-500">
+                  {idx + 1}
+                </span>
+              )}
+              <span className="truncate text-xs font-semibold">{st.label}</span>
+            </div>
+          ))}
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onExtract(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#2D4263] bg-transparent px-3 py-1.5 text-xs font-medium text-[#CBD5E1] hover:bg-[#15223B] disabled:opacity-50"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Re-extract
-          </button>
-          <button
-            type="button"
-            disabled={busy || dirty}
-            onClick={onAnalyze}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#14B8A6] px-4 py-1.5 text-xs font-semibold text-[#0B1220] hover:bg-[#0D9488] hover:text-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {busy ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <ArrowRight className="h-3.5 w-3.5" />
+
+        <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="teal" size="md" className="tabular-nums">
+              Extraction v{extraction.extraction_version}
+            </Badge>
+            {activeCase.mode === 'demo_fallback' && (
+              <Badge variant="amber" size="md" dot>
+                DEMO FALLBACK (SYNTHETIC)
+              </Badge>
             )}
-            Run Deterministic Analysis
-          </button>
+            <Badge variant="slate" size="md">
+              <Cpu className="h-3.5 w-3.5 text-teal-600" />
+              {activeCase.tool_call_traces.length} compute_apr call
+              {activeCase.tool_call_traces.length === 1 ? '' : 's'}
+            </Badge>
+            {extraction.modified_fields.length > 0 && (
+              <Badge variant="navy" size="md">
+                <Pencil className="h-3 w-3 text-teal-300" />
+                {extraction.modified_fields.length} borrower-corrected
+              </Badge>
+            )}
+            {extraction.user_confirmed && (
+              <Badge variant="emerald" size="md" dot>
+                Reviewed
+              </Badge>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              pill
+              disabled={busy}
+              onClick={() => void onExtract(true)}
+              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+            >
+              Re-extract
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              pill
+              loading={busy}
+              disabled={dirty}
+              onClick={() => void onAnalyze()}
+              rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
+            >
+              Run Deterministic Analysis
+            </Button>
+          </div>
         </div>
-      </div>
+      </Card>
 
       {activeCase.analysis?.stale && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-3.5 text-xs text-[#FBBF24]">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 shadow-card">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
           <div>
             <p className="font-semibold">Previous analysis is stale</p>
-            <p className="mt-0.5 text-[#FDE68A]">
-              Extraction was modified after Analysis v{activeCase.analysis.analysis_version}. Run
-              Deterministic Analysis again to recompute APR, findings, and approvals.
+            <p className="mt-0.5 text-amber-800">
+              Extraction was modified after Analysis v{activeCase.analysis.analysis_version}. Run{' '}
+              <strong>Deterministic Analysis</strong> again to recompute effective APR, findings,
+              and approvals.
             </p>
           </div>
         </div>
       )}
 
       {extraction.warnings.length > 0 && (
-        <div className="rounded-lg border border-[#F59E0B]/30 bg-[#101A2E] p-3.5">
-          <p className="text-xs font-semibold text-[#FBBF24]">Extraction Warnings</p>
-          <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-[#CBD5E1]">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+          <p className="text-xs font-semibold text-amber-900">Extraction Warnings</p>
+          <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-amber-800">
             {extraction.warnings.map((w, i) => (
               <li key={i}>{w}</li>
             ))}
@@ -221,216 +315,474 @@ export function ReadingStep({
         </div>
       )}
 
+      {/* Uploaded Document Chips */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {activeCase.documents.map((doc) => (
-          <div
-            key={doc.document_id}
-            className="rounded-lg border border-[#1E2D45] bg-[#101A2E] p-3.5"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <Badge variant="sky">{doc.doc_type.toUpperCase()}</Badge>
-              <span className="tabular-nums text-[10px] text-[#64748B]">
-                {formatBytes(doc.size_bytes)}
-              </span>
+          <Card key={doc.document_id} className="flex items-center justify-between gap-3 p-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Badge variant="sky">{doc.doc_type.toUpperCase()}</Badge>
+                <span className="tabular-nums font-mono text-[10px] text-slate-500">
+                  {formatBytes(doc.size_bytes)}
+                </span>
+              </div>
+              <p className="mt-1.5 truncate text-xs font-semibold text-navy-950">
+                {doc.original_filename}
+              </p>
+              <p className="text-[11px] text-slate-500">{docTypeLabel(doc.doc_type)}</p>
             </div>
-            <p className="mt-2 truncate text-xs font-medium text-[#F1F5F9]">
-              {doc.original_filename}
-            </p>
-            <p className="mt-0.5 text-[10px] text-[#94A3B8]">{docTypeLabel(doc.doc_type)}</p>
-          </div>
+          </Card>
         ))}
       </div>
 
-      <section className="rounded-lg border border-[#1E2D45] bg-[#101A2E] p-5">
-        <div className="mb-4 flex flex-col gap-2 border-b border-[#1E2D45] pb-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#F1F5F9]">
-              Editable Extracted Fields
-            </h2>
-            <p className="mt-0.5 text-xs text-[#94A3B8]">
-              Verify or correct values before running Python APR calculations. Material edits
-              increment <code className="font-mono text-[#CBD5E1]">extraction_version</code> and
-              mark prior analyses stale.
-            </p>
-          </div>
-          {dirty && (
-            <Badge variant="amber">Unsaved edits — save before analyzing</Badge>
-          )}
-        </div>
+      {/* Main Tabbed Extraction Review */}
+      <Card>
+        <CardHeader
+          title="Extracted Evidence Review"
+          description={
+            <>
+              Fields marked{' '}
+              <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-800">
+                Corrected
+              </span>{' '}
+              were edited by you. Unmarked fields come directly from extraction.
+            </>
+          }
+          action={
+            <SegmentedTabs<ReviewTab>
+              ariaLabel="Extraction review sections"
+              activeId={activeTab}
+              onChange={setActiveTab}
+              items={[
+                {
+                  id: 'kfs',
+                  label: 'KFS & Terms',
+                  count: kfs?.upfront_fees.length ?? 0,
+                  icon: <FileText className="h-3.5 w-3.5" />,
+                },
+                {
+                  id: 'statement',
+                  label: 'Bank Statement',
+                  count: transactions.length,
+                  icon: <FileSpreadsheet className="h-3.5 w-3.5" />,
+                },
+                {
+                  id: 'claims',
+                  label: 'App Claims',
+                  count: shot?.claims.length ?? 0,
+                  icon: <ImageIcon className="h-3.5 w-3.5" />,
+                },
+              ]}
+            />
+          }
+        />
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { id: 'lender', label: 'Lender Name', value: lenderName, set: setLenderName, type: 'text' },
-            { id: 'borrower', label: 'Borrower Name', value: borrowerName, set: setBorrowerName, type: 'text' },
-            { id: 'principal', label: 'Sanctioned Principal (INR)', value: principal, set: setPrincipal, type: 'number' },
-            { id: 'net-disb', label: 'KFS Net Disbursed (INR)', value: netDisbursed, set: setNetDisbursed, type: 'number' },
-            { id: 'tenure', label: 'Tenure (Months)', value: tenureMonths, set: setTenureMonths, type: 'number' },
-            { id: 'rate', label: 'Stated Interest Rate (% p.a.)', value: interestRate, set: setInterestRate, type: 'number' },
-            { id: 'disclosed-apr', label: 'KFS Disclosed APR (%)', value: disclosedApr, set: setDisclosedApr, type: 'number' },
-            { id: 'emi', label: 'EMI Amount (INR)', value: emiAmount, set: setEmiAmount, type: 'number' },
-            { id: 'stmt-disb', label: 'Bank Disbursal Credit (INR)', value: disbursalAmount, set: setDisbursalAmount, type: 'number' },
-            { id: 'stmt-date', label: 'Bank Disbursal Date', value: disbursalDate, set: setDisbursalDate, type: 'date' },
-          ].map((field) => (
-            <div key={field.id}>
-              <label
-                htmlFor={field.id}
-                className="mb-1 block text-[11px] font-medium text-[#94A3B8]"
-              >
-                {field.label}
-              </label>
-              <input
-                id={field.id}
-                type={field.type}
-                step={field.type === 'number' ? 'any' : undefined}
-                value={field.value}
-                onChange={(e) => {
-                  field.set(e.target.value);
-                  setDirty(true);
-                }}
-                className={`w-full rounded-md border border-[#1E2D45] bg-[#0B1220] px-3 py-2 text-xs text-[#F1F5F9] focus:border-[#14B8A6] focus:outline-none ${
-                  field.type === 'number' || field.type === 'date' ? 'tabular-nums' : ''
-                }`}
-              />
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#1E2D45] pt-4">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#64748B]">
-            {extraction.modified_fields.length > 0 && (
-              <span>
-                Modified: <span className="font-mono text-[#94A3B8]">{extraction.modified_fields.join(', ')}</span>
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            disabled={busy || !dirty}
-            onClick={handleSave}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#14B8A6]/50 bg-[#14B8A6]/15 px-4 py-2 text-xs font-semibold text-[#2DD4BF] hover:bg-[#14B8A6]/25 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Save className="h-3.5 w-3.5" />
-            Save Corrections (v{extraction.extraction_version + 1})
-          </button>
-        </div>
-      </section>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <section className="rounded-lg border border-[#1E2D45] bg-[#101A2E] p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-[#CBD5E1]">
-              KFS Upfront Fees ({kfs?.upfront_fees.length ?? 0})
-            </h3>
-            {kfs?.source_refs?.[0] && (
-              <button
-                type="button"
-                onClick={() => onInspectEvidence(kfs.source_refs[0], 'KFS Document Reference')}
-                className="inline-flex items-center gap-1 text-[11px] text-[#38BDF8] hover:underline"
-              >
-                <FileSearch className="h-3 w-3" />
-                SourceRef
-              </button>
-            )}
-          </div>
-          {kfs && kfs.upfront_fees.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#1E2D45] text-[10px] uppercase text-[#64748B]">
-                    <th className="py-2 pr-2 font-medium">Fee Label</th>
-                    <th className="py-2 px-2 font-medium">Timing</th>
-                    <th className="py-2 pl-2 text-right font-medium">Amount</th>
-                    <th className="py-2 pl-2 text-right font-medium">Proof</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#1E2D45]/70">
-                  {kfs.upfront_fees.map((fee, idx) => (
-                    <tr key={`${fee.label}-${idx}`}>
-                      <td className="py-2 pr-2 text-[#E2E8F0]">{fee.label}</td>
-                      <td className="py-2 px-2 text-[#94A3B8]">{fee.timing ?? '—'}</td>
-                      <td className="tabular-nums py-2 pl-2 text-right font-medium text-[#F1F5F9]">
-                        {formatINR(fee.amount_inr)}
-                      </td>
-                      <td className="py-2 pl-2 text-right">
-                        {fee.source_ref ? (
-                          <button
-                            type="button"
-                            onClick={() => onInspectEvidence(fee.source_ref!, fee.label)}
-                            className="font-mono text-[10px] text-[#38BDF8] hover:underline"
-                          >
-                            p.{fee.source_ref.page ?? '?'}
-                          </button>
+        <CardBody className="space-y-6">
+          {activeTab === 'kfs' && (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {kfsEditableFields.map((field) => {
+                  const corrected = isModified(field.path);
+                  return (
+                    <div
+                      key={field.id}
+                      className={`rounded-xl border p-3 transition-colors ${
+                        corrected
+                          ? 'border-teal-300 bg-teal-50/40'
+                          : 'border-line bg-surface-subtle/60'
+                      }`}
+                    >
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <label
+                          htmlFor={field.id}
+                          className="truncate text-[11px] font-semibold text-slate-700"
+                        >
+                          {field.label}
+                        </label>
+                        {corrected ? (
+                          <Badge variant="teal">Corrected</Badge>
                         ) : (
-                          <span className="text-[10px] text-[#64748B]">—</span>
+                          <span className="text-[10px] text-slate-400">Extracted</span>
                         )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="text-xs text-[#64748B]">No upfront fees extracted from KFS.</p>
-          )}
-        </section>
+                      </div>
+                      <Input
+                        id={field.id}
+                        type={field.type}
+                        step={field.type === 'number' ? 'any' : undefined}
+                        value={field.value}
+                        onChange={(e) => {
+                          field.set(e.target.value);
+                          setDirty(true);
+                        }}
+                        className={field.type === 'number' ? 'tabular-nums' : ''}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
 
-        <section className="rounded-lg border border-[#1E2D45] bg-[#101A2E] p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-[#CBD5E1]">
-              Extracted Marketing Claims ({shot?.claims.length ?? 0})
-            </h3>
-            {shot?.app_or_platform && (
-              <Badge variant="slate">{shot.app_or_platform}</Badge>
-            )}
-          </div>
-          {shot && shot.claims.length > 0 ? (
-            <ul className="space-y-2.5">
-              {shot.claims.map((claim, idx) => (
-                <li
-                  key={idx}
-                  className="flex items-start justify-between gap-3 rounded border border-[#1E2D45] bg-[#0B1220] p-3"
-                >
-                  <div>
-                    <p className="text-xs font-medium text-[#F1F5F9]">“{claim.claim_text}”</p>
-                    <p className="mt-1 text-[10px] text-[#94A3B8]">
-                      Category: {claim.claim_category}
-                      {claim.timestamp_text ? ` · ${claim.timestamp_text}` : ''}
-                    </p>
-                  </div>
-                  {claim.source_ref && (
+              {/* Additional read-only KFS metadata */}
+              {kfs && (
+                <div className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-surface-subtle p-4 text-xs sm:grid-cols-3 lg:grid-cols-6">
+                  {[
+                    { label: 'Loan Account', value: kfs.loan_account_masked ?? '—', mono: true },
+                    { label: 'Interest Type', value: kfs.interest_type ?? '—' },
+                    { label: 'First EMI Date', value: kfs.first_emi_date ?? '—', mono: true },
+                    {
+                      label: 'Cooling-Off',
+                      value:
+                        kfs.cooling_off_days !== null && kfs.cooling_off_days !== undefined
+                          ? `${kfs.cooling_off_days} days`
+                          : '—',
+                    },
+                    { label: 'Grievance Officer', value: kfs.grievance_officer ?? '—' },
+                    { label: 'Nodal Officer', value: kfs.nodal_officer ?? '—' },
+                  ].map((meta) => (
+                    <div key={meta.label} className="min-w-0">
+                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                        {meta.label}
+                      </dt>
+                      <dd
+                        className={`mt-1 truncate font-medium text-navy-950 ${
+                          meta.mono ? 'tabular-nums font-mono text-[11px]' : ''
+                        }`}
+                      >
+                        {meta.value}
+                      </dd>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* KFS Upfront Fees Table */}
+              <div>
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-navy-950">
+                    KFS Upfront Fees ({kfs?.upfront_fees.length ?? 0})
+                  </h3>
+                  {kfs?.source_refs?.[0] && (
                     <button
                       type="button"
-                      onClick={() => onInspectEvidence(claim.source_ref!, claim.claim_text)}
-                      className="shrink-0 font-mono text-[10px] text-[#38BDF8] hover:underline"
+                      onClick={() => onInspectEvidence(kfs.source_refs[0], 'KFS Document Reference')}
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-3 text-[11px] font-medium text-sky-800 hover:bg-sky-100"
                     >
-                      SourceRef
+                      <FileSearch className="h-3.5 w-3.5" />
+                      Inspect KFS Source
                     </button>
                   )}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-[#64748B]">
-              No app screenshot claims extracted (optional document).
-            </p>
+                </div>
+
+                {kfs && kfs.upfront_fees.length > 0 ? (
+                  <div className="overflow-hidden rounded-xl border border-line">
+                    <DataTableContainer>
+                      <DataTable>
+                        <DataTableHead>
+                          <DataTableHeaderCell>Fee Label</DataTableHeaderCell>
+                          <DataTableHeaderCell>Payable To</DataTableHeaderCell>
+                          <DataTableHeaderCell>Timing</DataTableHeaderCell>
+                          <DataTableHeaderCell className="text-right">Amount</DataTableHeaderCell>
+                          <DataTableHeaderCell className="text-right">Evidence</DataTableHeaderCell>
+                        </DataTableHead>
+                        <tbody>
+                          {kfs.upfront_fees.map((fee, idx) => (
+                            <DataTableRow key={`${fee.label}-${idx}`}>
+                              <DataTableCell className="font-medium text-navy-950">
+                                {fee.label}
+                              </DataTableCell>
+                              <DataTableCell className="text-slate-500">
+                                {fee.payable_to ?? '—'}
+                              </DataTableCell>
+                              <DataTableCell className="text-slate-500">
+                                {fee.timing ?? '—'}
+                              </DataTableCell>
+                              <DataTableCell className="tabular-nums text-right font-semibold text-navy-950">
+                                {formatINR(fee.amount_inr)}
+                              </DataTableCell>
+                              <DataTableCell className="text-right">
+                                {fee.source_ref ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onInspectEvidence(fee.source_ref!, fee.label)}
+                                    className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 font-mono text-[11px] font-medium text-sky-800 hover:bg-sky-100"
+                                  >
+                                    p.{fee.source_ref.page ?? '?'}
+                                  </button>
+                                ) : (
+                                  <span className="text-xs text-slate-400">—</span>
+                                )}
+                              </DataTableCell>
+                            </DataTableRow>
+                          ))}
+                        </tbody>
+                      </DataTable>
+                    </DataTableContainer>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">No upfront fees extracted from KFS.</p>
+                )}
+              </div>
+            </>
           )}
 
-          {stmt && stmt.transactions.length > 0 && (
-            <div className="mt-4 border-t border-[#1E2D45] pt-3">
-              <p className="text-[11px] font-medium text-[#94A3B8]">
-                Statement Transactions Extracted:{' '}
-                <span className="tabular-nums text-[#F1F5F9]">
-                  {stmt.transactions.length}
-                </span>
-                {' · '}Flagged Debits:{' '}
-                <span className="tabular-nums text-[#FB7185]">
-                  {stmt.transactions.filter((t) => t.is_suspicious_charge).length}
-                </span>
-              </p>
+          {activeTab === 'statement' && (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div
+                  className={`rounded-xl border p-3 ${
+                    isModified('statement.disbursal_amount_inr')
+                      ? 'border-teal-300 bg-teal-50/40'
+                      : 'border-line bg-surface-subtle/60'
+                  }`}
+                >
+                  <FormField
+                    label="Bank Disbursal Credit (INR)"
+                    htmlFor="stmt-disb"
+                    helperText={
+                      isModified('statement.disbursal_amount_inr')
+                        ? 'Borrower-corrected value'
+                        : 'Extracted from statement'
+                    }
+                  >
+                    <Input
+                      id="stmt-disb"
+                      type="number"
+                      step="any"
+                      value={disbursalAmount}
+                      onChange={(e) => {
+                        setDisbursalAmount(e.target.value);
+                        setDirty(true);
+                      }}
+                      className="tabular-nums"
+                    />
+                  </FormField>
+                </div>
+
+                <div
+                  className={`rounded-xl border p-3 ${
+                    isModified('statement.disbursal_date')
+                      ? 'border-teal-300 bg-teal-50/40'
+                      : 'border-line bg-surface-subtle/60'
+                  }`}
+                >
+                  <FormField
+                    label="Bank Disbursal Date"
+                    htmlFor="stmt-date"
+                    helperText={
+                      isModified('statement.disbursal_date')
+                        ? 'Borrower-corrected value'
+                        : 'Extracted from statement'
+                    }
+                  >
+                    <Input
+                      id="stmt-date"
+                      type="date"
+                      value={disbursalDate}
+                      onChange={(e) => {
+                        setDisbursalDate(e.target.value);
+                        setDirty(true);
+                      }}
+                      className="tabular-nums"
+                    />
+                  </FormField>
+                </div>
+
+                <div className="rounded-xl border border-line bg-surface-subtle p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Bank & Account
+                  </p>
+                  <p className="mt-1.5 text-sm font-semibold text-navy-950">
+                    {stmt?.bank_name ?? '—'}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                    {stmt?.account_id_masked ?? 'Masked ID not extracted'}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-line bg-surface-subtle p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Extracted Debits
+                  </p>
+                  <p className="tabular-nums mt-1.5 text-sm font-semibold text-navy-950">
+                    {transactions.length} transactions
+                  </p>
+                  <p className="tabular-nums mt-0.5 text-[11px] font-medium text-rose-700">
+                    {flaggedCount} flagged charge{flaggedCount === 1 ? '' : 's'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-navy-950">Statement Transactions</h3>
+                  <SegmentedTabs<TxFilter>
+                    ariaLabel="Filter statement transactions"
+                    activeId={txFilter}
+                    onChange={setTxFilter}
+                    items={[
+                      { id: 'all', label: 'All', count: transactions.length },
+                      { id: 'flagged', label: 'Flagged', count: flaggedCount },
+                    ]}
+                  />
+                </div>
+
+                {visibleTransactions.length === 0 ? (
+                  <p className="text-xs text-slate-500">No transactions match this filter.</p>
+                ) : (
+                  <div className="overflow-hidden rounded-xl border border-line">
+                    <DataTableContainer>
+                      <DataTable>
+                        <DataTableHead>
+                          <DataTableHeaderCell>Date</DataTableHeaderCell>
+                          <DataTableHeaderCell>Description</DataTableHeaderCell>
+                          <DataTableHeaderCell>Category</DataTableHeaderCell>
+                          <DataTableHeaderCell className="text-right">Debit</DataTableHeaderCell>
+                          <DataTableHeaderCell className="text-right">Credit</DataTableHeaderCell>
+                          <DataTableHeaderCell className="text-right">Evidence</DataTableHeaderCell>
+                        </DataTableHead>
+                        <tbody>
+                          {visibleTransactions.map((tx, idx) => (
+                            <DataTableRow
+                              key={idx}
+                              className={tx.is_suspicious_charge ? 'bg-rose-50/40' : undefined}
+                            >
+                              <DataTableCell className="tabular-nums whitespace-nowrap font-mono text-xs text-slate-600">
+                                {tx.tx_date}
+                              </DataTableCell>
+                              <DataTableCell className="font-medium text-navy-950">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span>{tx.description}</span>
+                                  {tx.is_suspicious_charge && (
+                                    <Badge variant="rose">Flagged</Badge>
+                                  )}
+                                </div>
+                              </DataTableCell>
+                              <DataTableCell>
+                                <Badge variant="slate">{tx.category ?? 'other'}</Badge>
+                              </DataTableCell>
+                              <DataTableCell className="tabular-nums text-right font-semibold text-rose-700">
+                                {tx.debit_inr > 0 ? formatINR(tx.debit_inr) : '—'}
+                              </DataTableCell>
+                              <DataTableCell className="tabular-nums text-right font-semibold text-emerald-700">
+                                {tx.credit_inr > 0 ? formatINR(tx.credit_inr) : '—'}
+                              </DataTableCell>
+                              <DataTableCell className="text-right">
+                                {tx.source_ref ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onInspectEvidence(tx.source_ref!, tx.description)}
+                                    className="inline-flex min-h-[30px] items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 font-mono text-[11px] font-medium text-sky-800 hover:bg-sky-100"
+                                  >
+                                    p.{tx.source_ref.page ?? '?'}
+                                  </button>
+                                ) : (
+                                  <span className="text-xs text-slate-400">—</span>
+                                )}
+                              </DataTableCell>
+                            </DataTableRow>
+                          ))}
+                        </tbody>
+                      </DataTable>
+                    </DataTableContainer>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {activeTab === 'claims' && (
+            <div>
+              {shot && shot.claims.length > 0 ? (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {shot.claims.map((claim, idx) => {
+                    const conf =
+                      claim.source_ref?.confidence !== null &&
+                      claim.source_ref?.confidence !== undefined
+                        ? Math.round(claim.source_ref.confidence * 100)
+                        : null;
+                    return (
+                      <div
+                        key={idx}
+                        className="flex flex-col justify-between gap-3 rounded-2xl border border-line bg-surface-subtle p-4"
+                      >
+                        <div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <Badge variant="navy">{claim.claim_category}</Badge>
+                            {shot.app_or_platform && (
+                              <span className="text-[11px] font-medium text-slate-500">
+                                {shot.app_or_platform}
+                              </span>
+                            )}
+                          </div>
+                          <blockquote className="mt-3 border-l-2 border-teal-600 pl-3 text-sm font-medium text-navy-950">
+                            “{claim.claim_text}”
+                          </blockquote>
+                          {claim.timestamp_text && (
+                            <p className="mt-2 text-[11px] text-slate-500">
+                              Timestamp: {claim.timestamp_text}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                          {conf !== null ? (
+                            <span className="tabular-nums text-[11px] font-medium text-slate-600">
+                              Confidence: <strong>{conf}%</strong>
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">
+                              Confidence not provided
+                            </span>
+                          )}
+                          {claim.source_ref && (
+                            <button
+                              type="button"
+                              onClick={() => onInspectEvidence(claim.source_ref!, claim.claim_text)}
+                              className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 font-mono text-[11px] font-medium text-sky-800 hover:bg-sky-100"
+                            >
+                              <FileSearch className="h-3 w-3" />
+                              SourceRef
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  No loan app screenshot claims extracted (optional document).
+                </p>
+              )}
             </div>
           )}
-        </section>
-      </div>
+        </CardBody>
+
+        <CardFooter>
+          <div className="min-w-0 text-xs text-slate-600">
+            {dirty ? (
+              <Badge variant="amber" dot>
+                Unsaved edits — save before running analysis
+              </Badge>
+            ) : extraction.modified_fields.length > 0 ? (
+              <span className="truncate font-mono text-[11px] text-slate-500">
+                Modified: {extraction.modified_fields.join(', ')}
+              </span>
+            ) : (
+              <span>No manual overrides recorded yet.</span>
+            )}
+          </div>
+          <Button
+            variant="secondary"
+            size="md"
+            pill
+            disabled={busy || !dirty}
+            onClick={() => void handleSave()}
+            leftIcon={<Save className="h-3.5 w-3.5" />}
+          >
+            Save Corrections (v{extraction.extraction_version + 1})
+          </Button>
+        </CardFooter>
+      </Card>
     </div>
   );
 }
