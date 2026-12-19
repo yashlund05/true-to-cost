@@ -9,28 +9,28 @@ from typing import Any
 
 import pytest
 
-from backend.app.ai.fallback import load_demo_fallback_extraction
-from backend.app.ai.function_calling import (
+from app.ai.fallback import load_demo_fallback_extraction
+from app.ai.function_calling import (
     TOOL_NAME,
     build_compute_apr_declaration,
     run_compute_apr_roundtrip,
 )
-from backend.app.ai.gemini_client import (
+from app.ai.gemini_client import (
     GeminiClient,
     GeminiMalformedResponseError,
     GeminiUnavailableError,
     load_prompt_template,
     parse_json_response,
 )
-from backend.app.config import AppConfig
-from backend.app.engine.apr import DEFAULT_TOLERANCE, calculate_apr
-from backend.app.extract import (
+from app.config import AppConfig
+from app.engine.apr import DEFAULT_TOLERANCE, calculate_apr
+from app.extract import (
     DocumentInput,
     extract_case_documents,
     sanitize_source_ref,
     scan_text_for_injection_signals,
 )
-from backend.app.schemas import DocumentType, ExecutionMode, ToolCallStatus
+from app.schemas import DocumentType, ExecutionMode, ToolCallStatus
 
 GOLDEN_PATH = Path(__file__).resolve().parents[2] / "data" / "synthetic" / "golden.json"
 

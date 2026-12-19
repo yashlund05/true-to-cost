@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from backend.app.eligibility import evaluate_eligibility
-from backend.app.schemas import (
+from app.eligibility import evaluate_eligibility
+from app.schemas import (
     ApplicableTimelineSource,
     DraftMode,
     EligibilityStatus,

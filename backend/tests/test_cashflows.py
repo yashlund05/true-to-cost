@@ -7,14 +7,14 @@ import math
 
 import pytest
 
-from backend.app.engine.cashflows import (
+from app.engine.cashflows import (
     build_amortization_schedule,
     build_cash_flows,
     calculate_net_disbursed_amount,
     calculate_reducing_balance_emi,
     validate_cash_flows,
 )
-from backend.app.engine.dates import (
+from app.engine.dates import (
     add_months,
     build_monthly_due_dates,
     days_between,

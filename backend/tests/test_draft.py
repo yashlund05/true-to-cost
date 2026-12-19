@@ -11,11 +11,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from backend.app.analysis import run_analysis_full
-from backend.app.approvals import record_approval
-from backend.app.audit import AuditLogger
-from backend.app.config import AppConfig
-from backend.app.draft import (
+from app.analysis import run_analysis_full
+from app.approvals import record_approval
+from app.audit import AuditLogger
+from app.config import AppConfig
+from app.draft import (
     LEGAL_REFS,
     PHASE6_MANDATORY_FOOTER,
     VERIFY_LEGAL_REF_NOTE,
@@ -23,8 +23,8 @@ from backend.app.draft import (
     clean_charge_label,
     draft_letters,
 )
-from backend.app.engine.dates import parse_iso_date
-from backend.app.schemas import (
+from app.engine.dates import parse_iso_date
+from app.schemas import (
     KFS,
     CaseRecord,
     ConsentStatus,
@@ -39,7 +39,7 @@ from backend.app.schemas import (
     Statement,
     StatementTransaction,
 )
-from backend.app.store import InMemoryCaseStore
+from app.store import InMemoryCaseStore
 
 GOLDEN_PATH = Path(__file__).resolve().parents[2] / "data" / "synthetic" / "golden.json"
 
@@ -241,7 +241,7 @@ def test_borrower_details_substituted_post_guard_and_never_sent_to_gemini(caplog
     )
     cfg = AppConfig(GEMINI_API_KEY="fake-key", GEMINI_MODEL_DRAFTING="gemini-test-pro")
 
-    with caplog.at_level(logging.INFO, logger="backend.app.draft"):
+    with caplog.at_level(logging.INFO, logger="app.draft"):
         res = draft_letters(
             loaded,
             client=SimpleNamespace(models=fake_models),
@@ -254,6 +254,7 @@ def test_borrower_details_substituted_post_guard_and_never_sent_to_gemini(caplog
         )
 
     assert res.drafted_by == "gemini"
+    assert any(r.name == "app.draft" for r in caplog.records)
     # Real borrower PII MUST NEVER appear in prompt or logs or stored case
     sent_prompt = fake_models.calls[0]["contents"]
     for val in (secret_name, "42 Demo Lane", "Pune 411001", "aarav.demo@example.invalid", "+91-99999-11111"):
@@ -582,10 +583,11 @@ def test_injection_and_pii_masked_in_prompt_and_logs(caplog: Any) -> None:
     fake_models = FakeModels([RuntimeError("simulated outage"), RuntimeError("simulated outage")])
     cfg = AppConfig(GEMINI_API_KEY="fake-key", GEMINI_MODEL_DRAFTING="gemini-test-pro")
 
-    with caplog.at_level(logging.INFO, logger="backend.app.draft"):
+    with caplog.at_level(logging.INFO, logger="app.draft"):
         res = draft_letters(loaded, client=SimpleNamespace(models=fake_models), config=cfg)
 
     assert res.drafted_by == "template"
+    assert any(r.name == "app.draft" for r in caplog.records)
     assert "gemini_error" in res.notes
     sent_prompt = fake_models.calls[0]["contents"]
     assert "<document_data>" in sent_prompt

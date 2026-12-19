@@ -7,15 +7,14 @@ from io import BytesIO
 from docx import Document
 import pytest
 
-from backend.app.documents import export_draft_docx, export_draft_pdf
-from backend.app.draft import (
+from app.documents import export_draft_docx, export_draft_pdf
+from app.draft import (
     DraftBlockedError,
-    DraftTraceabilityError,
     generate_draft,
     validate_draft_traceability,
 )
-from backend.app.eligibility import evaluate_eligibility
-from backend.app.schemas import (
+from app.eligibility import evaluate_eligibility
+from app.schemas import (
     Analysis,
     Approval,
     ConsentStatus,
@@ -145,7 +144,7 @@ def _sample_case(eligible: bool = False):
 
 
 def test_draft_blocked_without_approval_or_unapproved_finding() -> None:
-    extraction, analysis, eligibility, findings, approval = _sample_case()
+    extraction, analysis, _eligibility, findings, approval = _sample_case()
 
     with pytest.raises(DraftBlockedError):
         generate_draft(
@@ -173,7 +172,7 @@ def test_draft_blocked_without_approval_or_unapproved_finding() -> None:
 
 
 def test_bank_grievance_draft_contains_only_approved_and_disclaimer() -> None:
-    extraction, analysis, eligibility, findings, approval = _sample_case(eligible=False)
+    extraction, analysis, _eligibility, findings, approval = _sample_case(eligible=False)
     draft = generate_draft(
         case_id="case_test",
         draft_type=DraftType.bank_grievance,
@@ -226,7 +225,7 @@ def test_rbi_ombudsman_preliminary_vs_ready_to_file_banners() -> None:
 
 
 def test_traceability_validator_blocks_hallucinations() -> None:
-    extraction, analysis, eligibility, findings, approval = _sample_case()
+    extraction, analysis, eligibility, findings, _approval = _sample_case()
     approved_only = [f for f in findings if f.finding_id == "fnd_R1_01"]
 
     bad_text = (

@@ -7,17 +7,17 @@ import time
 from types import SimpleNamespace
 from typing import Any
 
-from backend.app.config import AppConfig
-from backend.app.engine.apr import calculate_apr
-from backend.app.engine.cashflows import build_cash_flows
-from backend.app.explain import (
+from app.config import AppConfig
+from app.engine.apr import calculate_apr
+from app.engine.cashflows import build_cash_flows
+from app.explain import (
     CALL_TIMEOUT_SECONDS,
     MAX_ITERATIONS,
     collect_allowed_numbers,
     explain_findings,
     verify_explanation_numbers,
 )
-from backend.app.schemas import (
+from app.schemas import (
     Analysis,
     ConsentStatus,
     DocumentType,
@@ -422,7 +422,7 @@ def test_pii_masked_before_client_and_absent_from_logs(caplog: Any) -> None:
         [_text_response("Effective APR is 20.53% with Rs. 26,720.00 undisclosed.")]
     )
 
-    with caplog.at_level(logging.INFO, logger="backend.app.explain"):
+    with caplog.at_level(logging.INFO, logger="app.explain"):
         res = explain_findings(
             analysis=_make_analysis(),
             findings=_make_findings(title="Fee", quote=pii_text),
@@ -432,6 +432,7 @@ def test_pii_masked_before_client_and_absent_from_logs(caplog: Any) -> None:
         )
 
     assert res.explainer_status == "ok"
+    assert any(r.name == "app.explain" for r in caplog.records)
     sent_text = client.models.calls[0]["contents"][0].parts[0].text
     for secret in (raw_aadhaar, raw_pan, raw_mobile, raw_acct):
         assert secret not in sent_text

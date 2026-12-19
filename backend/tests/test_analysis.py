@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from backend.app.analysis import run_analysis, run_analysis_full
-from backend.app.config import AppConfig
-from backend.app.schemas import (
+from app.analysis import run_analysis, run_analysis_full
+from app.config import AppConfig
+from app.schemas import (
     KFS,
     CaseRecord,
     DocumentType,

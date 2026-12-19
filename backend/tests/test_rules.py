@@ -7,15 +7,15 @@ from pathlib import Path
 
 import pytest
 
-from backend.app.engine.apr import calculate_apr
-from backend.app.engine.cashflows import build_cash_flows
-from backend.app.rules import (
+from app.engine.apr import calculate_apr
+from app.engine.cashflows import build_cash_flows
+from app.rules import (
     compute_total_undisclosed_charges,
     evaluate_rules,
     evaluate_rules_from_parts,
     normalize_fee_name,
 )
-from backend.app.schemas import (
+from app.schemas import (
     KFS,
     Analysis,
     ConsentStatus,

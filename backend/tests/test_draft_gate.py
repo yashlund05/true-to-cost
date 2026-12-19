@@ -7,16 +7,16 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend.app.approvals import record_approval
-from backend.app.audit import AuditLogger
-from backend.app.config import AppConfig
-from backend.app.routes.draft import (
+from app.approvals import record_approval
+from app.audit import AuditLogger
+from app.config import AppConfig
+from app.routes.draft import (
     get_audit_logger_dep,
     get_draft_config,
     get_sync_store,
     router,
 )
-from backend.app.schemas import (
+from app.schemas import (
     KFS,
     Analysis,
     CaseRecord,
@@ -30,7 +30,7 @@ from backend.app.schemas import (
     FindingSeverity,
     Statement,
 )
-from backend.app.store import InMemoryCaseStore
+from app.store import InMemoryCaseStore
 
 
 def _build_app(store: InMemoryCaseStore, audit: AuditLogger) -> TestClient:

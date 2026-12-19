@@ -6,14 +6,14 @@ from datetime import date, datetime, timezone
 
 import pytest
 
-from backend.app.engine.dates import (
+from app.engine.dates import (
     add_months,
     build_monthly_due_dates,
     days_between,
     parse_iso_date,
 )
-from backend.app.rules import evaluate_rules
-from backend.app.schemas import (
+from app.rules import evaluate_rules
+from app.schemas import (
     Extraction,
     KFS,
     Statement,

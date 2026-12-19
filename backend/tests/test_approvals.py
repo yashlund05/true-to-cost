@@ -6,15 +6,15 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from backend.app.approvals import (
+from app.approvals import (
     APPROVAL_DECISION_EVENT,
     ApprovalGateException,
     get_approved_findings,
     record_approval,
     verify_chain,
 )
-from backend.app.audit import AuditLogger
-from backend.app.schemas import (
+from app.audit import AuditLogger
+from app.schemas import (
     Analysis,
     CaseRecord,
     ConsentStatus,
@@ -24,7 +24,7 @@ from backend.app.schemas import (
     Finding,
     FindingSeverity,
 )
-from backend.app.store import InMemoryCaseStore
+from app.store import InMemoryCaseStore
 
 
 def _make_store_and_case(*, with_analysis: bool = True) -> tuple[InMemoryCaseStore, AuditLogger, str]:

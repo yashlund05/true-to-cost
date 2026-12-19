@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.app.engine.apr import (
+from app.engine.apr import (
     APR_CONVENTION,
     DEFAULT_TOLERANCE,
     calculate_apr,
@@ -17,7 +17,7 @@ from backend.app.engine.apr import (
     npv,
     npv_derivative,
 )
-from backend.app.engine.cashflows import (
+from app.engine.cashflows import (
     build_cash_flows,
     calculate_net_disbursed_amount,
     calculate_reducing_balance_emi,

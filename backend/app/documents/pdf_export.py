@@ -6,29 +6,7 @@ from io import BytesIO
 import re
 from xml.sax.saxutils import escape
 
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.lib.units import mm
-from reportlab.platypus import (
-    HRFlowable,
-    Paragraph,
-    SimpleDocTemplate,
-    Spacer,
-    Table,
-    TableStyle,
-)
-
 from ..schemas import Draft, EligibilityDecision, Finding, MANDATORY_DISCLAIMER
-
-NAVY = colors.HexColor("#0F2747")
-TEAL = colors.HexColor("#0D9488")
-LIGHT_BG = colors.HexColor("#F1F5F9")
-BORDER = colors.HexColor("#CBD5E1")
-TEXT_DARK = colors.HexColor("#1E293B")
-TEXT_MUTED = colors.HexColor("#475569")
-AMBER_BG = colors.HexColor("#FEF3C7")
-AMBER_BORDER = colors.HexColor("#D97706")
 
 
 def _sanitize_for_pdf(text: str) -> str:
@@ -55,6 +33,31 @@ def export_draft_pdf(
     eligibility: EligibilityDecision | None = None,
 ) -> bytes:
     """Render an approved ``Draft`` to a clean navy/teal PDF and return bytes."""
+    try:
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+        from reportlab.lib.units import mm
+        from reportlab.platypus import (
+            HRFlowable,
+            Paragraph,
+            SimpleDocTemplate,
+            Spacer,
+            Table,
+            TableStyle,
+        )
+    except ImportError as exc:
+        raise ImportError("reportlab is required for PDF export") from exc
+
+    NAVY = colors.HexColor("#0F2747")
+    TEAL = colors.HexColor("#0D9488")
+    LIGHT_BG = colors.HexColor("#F1F5F9")
+    BORDER = colors.HexColor("#CBD5E1")
+    TEXT_DARK = colors.HexColor("#1E293B")
+    TEXT_MUTED = colors.HexColor("#475569")
+    AMBER_BG = colors.HexColor("#FEF3C7")
+    AMBER_BORDER = colors.HexColor("#D97706")
+
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,
