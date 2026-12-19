@@ -78,6 +78,8 @@ coverage/
 uploads/
 data/uploads/
 data/runtime/
+backend/.local_storage/
+.local_storage/
 tmp/
 temp/
 scratch/

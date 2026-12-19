@@ -6,12 +6,10 @@
 # Target Cloud Run profile:
 #   min-instances=1, cpu=2, memory=1Gi, timeout=120s, port=8080
 #
-# NOTE (Stage A Build-Window Prep):
-#   Application source directories (frontend/, backend/) are populated during
-#   Stage B implementation. Expected layout:
-#     - frontend/package.json, frontend/package-lock.json, frontend/src/...
-#     - backend/requirements.txt, backend/app/main.py, backend/app/prompts/...
-#     - data/synthetic/... (retained for /api/sample demo fallback)
+# Repository layout:
+#   - frontend/package.json, frontend/package-lock.json, frontend/src/...
+#   - backend/requirements.txt, backend/app/main.py, backend/app/prompts/...
+#   - data/synthetic/... (retained for /api/sample demo fallback)
 # ==============================================================================
 
 # ------------------------------------------------------------------------------

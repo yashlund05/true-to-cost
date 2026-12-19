@@ -106,11 +106,8 @@ class AppConfig(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        origins = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
-        # Never allow wildcard with credentials in production
-        if self.is_production:
-            return [o for o in origins if o != "*"]
-        return origins
+        # Never allow wildcard because allow_credentials=True is always enabled
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip() and o.strip() != "*"]
 
     def resolve_static_dir(self) -> Path:
         if self.static_dir.strip():
