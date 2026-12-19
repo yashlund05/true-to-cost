@@ -32,7 +32,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app import __version__
-from app.audit import AuditLogger, AuditWriteError
+from app.audit import AuditLogger, AuditWriteError, verify_audit_chain
 from app.config import AppConfig, get_config
 from app.dependencies import (
     authenticate_case_owner,
@@ -537,6 +537,20 @@ def create_app() -> FastAPI:
         )
         response.delete_cookie(cfg.session_cookie_name)
         return {"status": "revoked", "case_id": case_id}
+
+    @app.get("/api/cases/{case_id}/audit", tags=["audit"])
+    def get_case_audit(
+        case_id: str,
+        auth: Annotated[tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)],
+    ) -> dict[str, object]:
+        case, _ = auth
+        chain_valid, error = verify_audit_chain(case.audit_events)
+        return {
+            "case_id": case.case_id,
+            "events": [e.model_dump(mode="json") for e in case.audit_events],
+            "chain_valid": chain_valid,
+            "error": error,
+        }
 
     # ------------------------------------------------------------------
     # Static SPA Serving (Cloud Run single-container deployment)

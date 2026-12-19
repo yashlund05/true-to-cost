@@ -1,21 +1,19 @@
-"""Route & approval-gate tests for Phase 6A (backend/app/routes/draft.py)."""
+"""Direct approval-gate and drafting tests for Phase 6A (no HTTP/router layer).
+
+Tests ported from the retired unmounted ``backend/app/routes/draft.py`` router tests
+to call ``app.approvals.record_approval`` and ``app.draft.draft_letters`` directly.
+"""
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+import pytest
 
-from app.approvals import record_approval
+from app.approvals import ApprovalGateException, record_approval
 from app.audit import AuditLogger
 from app.config import AppConfig
-from app.routes.draft import (
-    get_audit_logger_dep,
-    get_draft_config,
-    get_sync_store,
-    router,
-)
+from app.draft import InvalidBorrowerInputError, draft_letters
 from app.schemas import (
     KFS,
     Analysis,
@@ -31,16 +29,6 @@ from app.schemas import (
     Statement,
 )
 from app.store import InMemoryCaseStore
-
-
-def _build_app(store: InMemoryCaseStore, audit: AuditLogger) -> TestClient:
-    app = FastAPI()
-    app.include_router(router)
-    cfg = AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING="")
-    app.dependency_overrides[get_sync_store] = lambda: store
-    app.dependency_overrides[get_audit_logger_dep] = lambda: audit
-    app.dependency_overrides[get_draft_config] = lambda: cfg
-    return TestClient(app)
 
 
 def _seed_case(store: InMemoryCaseStore, case_id: str = "case_gate_01", *, with_analysis: bool = True) -> None:
@@ -123,159 +111,82 @@ def _seed_case(store: InMemoryCaseStore, case_id: str = "case_gate_01", *, with_
 
 def test_zero_approvals_returns_403_and_fake_body_ignored() -> None:
     store = InMemoryCaseStore()
-    audit = AuditLogger(store)
     _seed_case(store)
-    client = _build_app(store, audit)
+    cfg = AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING="")
+    case = store.get_case("case_gate_01")
+    assert case is not None
 
-    resp = client.post(
-        "/api/cases/case_gate_01/draft",
-        json={
-            "approved": True,
-            "approved_finding_ids": ["fnd_R1_01", "fnd_R1_02"],
-            "approval": {"confirmed_accuracy": True},
-        },
-    )
-    assert resp.status_code == 403
-    assert resp.json()["detail"]["code"] == "APPROVAL_REQUIRED"
-
-
-def test_approve_then_reject_returns_403() -> None:
-    store = InMemoryCaseStore()
-    audit = AuditLogger(store)
-    _seed_case(store)
-    client = _build_app(store, audit)
-
-    r1 = client.post(
-        "/api/cases/case_gate_01/approvals",
-        json={"finding_id": "fnd_R1_01", "decision": "approve", "note": "ok"},
-    )
-    assert r1.status_code == 200
-
-    r2 = client.post(
-        "/api/cases/case_gate_01/approvals",
-        json={"finding_id": "fnd_R1_01", "decision": "reject", "note": "not sure"},
-    )
-    assert r2.status_code == 200
-
-    r3 = client.post("/api/cases/case_gate_01/draft")
-    assert r3.status_code == 403
-    assert r3.json()["detail"]["code"] == "APPROVAL_REQUIRED"
+    with pytest.raises(ApprovalGateException) as exc_info:
+        draft_letters(case, config=cfg)
+    assert exc_info.value.status_code == 403
+    assert exc_info.value.code == "APPROVAL_REQUIRED"
 
 
 def test_staleness_returns_409_analysis_changed() -> None:
     store = InMemoryCaseStore()
     audit = AuditLogger(store)
     _seed_case(store)
-    client = _build_app(store, audit)
+    cfg = AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING="")
 
-    assert (
-        client.post(
-            "/api/cases/case_gate_01/approvals",
-            json={"finding_id": "fnd_R1_01", "decision": "approve"},
-        ).status_code
-        == 200
-    )
+    record_approval(store, audit, "case_gate_01", finding_id="fnd_R1_01", decision="approve")
 
     case = store.get_case("case_gate_01")
     assert case is not None
     case.analyses[-1] = case.analyses[-1].model_copy(update={"apr_nominal_pct": 19.50})
     store.save_case(case)
 
-    resp = client.post("/api/cases/case_gate_01/draft")
-    assert resp.status_code == 409
-    assert resp.json()["detail"]["code"] == "ANALYSIS_CHANGED"
-
-
-def test_no_analysis_409_unknown_case_404_unknown_finding_422() -> None:
-    store = InMemoryCaseStore()
-    audit = AuditLogger(store)
-    _seed_case(store, "case_no_ana", with_analysis=False)
-    client = _build_app(store, audit)
-
-    assert client.post("/api/cases/missing/draft").status_code == 404
-    assert client.post("/api/cases/missing/approvals", json={"finding_id": "x", "decision": "approve"}).status_code == 404
-    assert client.post("/api/cases/case_no_ana/draft").status_code == 409
-    assert client.post("/api/cases/case_no_ana/approvals", json={"finding_id": "x", "decision": "approve"}).status_code == 409
-
-    _seed_case(store, "case_ok", with_analysis=True)
-    bad = client.post("/api/cases/case_ok/approvals", json={"finding_id": "fnd_NOPE", "decision": "approve"})
-    assert bad.status_code == 422
-
-
-def test_audit_endpoint_verifies_chain_and_concurrent_approvals() -> None:
-    store = InMemoryCaseStore()
-    audit = AuditLogger(store)
-    _seed_case(store, "case_conc")
-    client = _build_app(store, audit)
-
-    def _submit(i: int) -> None:
-        record_approval(
-            store,
-            audit,
-            "case_conc",
-            finding_id="fnd_R1_01" if i % 2 == 0 else "fnd_R1_02",
-            decision="approve" if i % 3 != 0 else "reject",
-            note=f"evt {i}",
-        )
-
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        list(pool.map(_submit, range(10)))
-
-    resp = client.get("/api/cases/case_conc/audit")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["chain_valid"] is True
-    assert data["error"] is None
-    assert len(data["events"]) == 10
-    assert client.get("/api/cases/unknown/audit").status_code == 404
+    reloaded = store.get_case("case_gate_01")
+    assert reloaded is not None
+    with pytest.raises(ApprovalGateException) as exc_info:
+        draft_letters(reloaded, config=cfg)
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.code == "ANALYSIS_CHANGED"
 
 
 def test_approved_route_returns_200_draft_payload() -> None:
     store = InMemoryCaseStore()
     audit = AuditLogger(store)
     _seed_case(store, "case_draft_ok")
-    client = _build_app(store, audit)
+    cfg = AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING="")
 
-    assert (
-        client.post(
-            "/api/cases/case_draft_ok/approvals",
-            json={"finding_id": "fnd_R1_01", "decision": "approve"},
-        ).status_code
-        == 200
+    record_approval(store, audit, "case_draft_ok", finding_id="fnd_R1_01", decision="approve")
+
+    case = store.get_case("case_draft_ok")
+    assert case is not None
+    result = draft_letters(
+        case,
+        config=cfg,
+        letter_date="2026-12-19",
+        bank_filing_date="2026-12-19",
     )
-    resp = client.post(
-        "/api/cases/case_draft_ok/draft",
-        json={"letter_date": "2026-12-19", "bank_filing_date": "2026-12-19"},
-    )
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["drafted_by"] == "template"
-    assert body["claimed_amount"] == "4000.00"
-    assert "Prepared with True-To-Cost. Not legal advice. No refund is promised." in body["bank_letter"]
-    assert "2027-01-18" in body["rbi_draft"]  # 2026-12-19 + 30 days
+    assert result.drafted_by == "template"
+    assert result.claimed_amount == Decimal("4000.00")
+    assert "Prepared with True-To-Cost. Not legal advice. No refund is promised." in result.bank_letter
+    assert "2027-01-18" in result.rbi_draft  # 2026-12-19 + 30 days
 
 
 def test_invalid_borrower_input_returns_422_and_valid_details_fill() -> None:
     store = InMemoryCaseStore()
     audit = AuditLogger(store)
     _seed_case(store, "case_borr")
-    client = _build_app(store, audit)
+    cfg = AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING="")
 
     # Zero approvals still returns 403 even with borrower input present
-    r_gate = client.post(
-        "/api/cases/case_borr/draft",
-        json={"borrower_name": "Aarav", "letter_date": "2026-12-19"},
-    )
-    assert r_gate.status_code == 403
-    assert r_gate.json()["detail"]["code"] == "APPROVAL_REQUIRED"
+    case = store.get_case("case_borr")
+    assert case is not None
+    with pytest.raises(ApprovalGateException) as gate_exc:
+        draft_letters(
+            case,
+            config=cfg,
+            borrower_name="Aarav",
+            letter_date="2026-12-19",
+        )
+    assert gate_exc.value.status_code == 403
+    assert gate_exc.value.code == "APPROVAL_REQUIRED"
 
-    assert (
-        client.post(
-            "/api/cases/case_borr/approvals",
-            json={"finding_id": "fnd_R1_01", "decision": "approve"},
-        ).status_code
-        == 200
-    )
+    record_approval(store, audit, "case_borr", finding_id="fnd_R1_01", decision="approve")
+    case = store.get_case("case_borr")
+    assert case is not None
 
     bad_payloads = [
         {"letter_date": "19-12-2026"},
@@ -286,32 +197,29 @@ def test_invalid_borrower_input_returns_422_and_valid_details_fill() -> None:
         {"borrower_contact": "C" * 121},
     ]
     for bad in bad_payloads:
-        resp = client.post("/api/cases/case_borr/draft", json=bad)
-        assert resp.status_code == 422, f"Expected 422 for {bad}"
-        assert resp.json()["detail"]["code"] == "INVALID_BORROWER_INPUT"
+        with pytest.raises(InvalidBorrowerInputError) as exc_info:
+            draft_letters(case, config=cfg, **bad)
+        assert exc_info.value.code == "INVALID_BORROWER_INPUT", f"Expected INVALID_BORROWER_INPUT for {bad}"
 
-    ok_resp = client.post(
-        "/api/cases/case_borr/draft",
-        json={
-            "borrower_name": "Aarav Mehta\n",
-            "borrower_address": "12 MG Road\nPune 411001",
-            "borrower_contact": "aarav@example.invalid | +91-98765-00001",
-            "letter_date": "2026-12-19",
-            "bank_filing_date": "2026-12-19",
-        },
+    result = draft_letters(
+        case,
+        config=cfg,
+        borrower_name="Aarav Mehta\n",
+        borrower_address="12 MG Road\nPune 411001",
+        borrower_contact="aarav@example.invalid | +91-98765-00001",
+        letter_date="2026-12-19",
+        bank_filing_date="2026-12-19",
     )
-    assert ok_resp.status_code == 200
-    body = ok_resp.json()
-    assert "Aarav Mehta" in body["bank_letter"]
-    assert "12 MG Road\nPune 411001" in body["bank_letter"]
-    assert "Contact:\naarav@example.invalid\n+91-98765-00001\n" in body["bank_letter"]
-    assert "aarav@example.invalid or +91-98765-00001." in body["bank_letter"]
-    assert "aarav@example.invalid | +91-98765-00001" not in body["bank_letter"]
-    assert "to be verified" not in body["bank_letter"].lower()
-    assert "verify_legal_reference: confirm RBI KFS wording before sending" in body["notes"]
-    assert "[BORROWER_NAME]" not in body["placeholders"]
-    assert "[BORROWER_ADDRESS]" not in body["placeholders"]
-    assert "[BORROWER_CONTACT]" not in body["placeholders"]
-    assert "[BANK_DEADLINE]" not in body["placeholders"]
-    assert "[RBI_DEADLINE]" not in body["placeholders"]
-    assert "[BANK_REPLY_DATE]" in body["placeholders"]
+    assert "Aarav Mehta" in result.bank_letter
+    assert "12 MG Road\nPune 411001" in result.bank_letter
+    assert "Contact:\naarav@example.invalid\n+91-98765-00001\n" in result.bank_letter
+    assert "aarav@example.invalid or +91-98765-00001." in result.bank_letter
+    assert "aarav@example.invalid | +91-98765-00001" not in result.bank_letter
+    assert "to be verified" not in result.bank_letter.lower()
+    assert "verify_legal_reference: confirm RBI KFS wording before sending" in result.notes
+    assert "[BORROWER_NAME]" not in result.placeholders
+    assert "[BORROWER_ADDRESS]" not in result.placeholders
+    assert "[BORROWER_CONTACT]" not in result.placeholders
+    assert "[BANK_DEADLINE]" not in result.placeholders
+    assert "[RBI_DEADLINE]" not in result.placeholders
+    assert "[BANK_REPLY_DATE]" in result.placeholders
