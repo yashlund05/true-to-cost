@@ -116,8 +116,18 @@ def calculate_reducing_balance_emi(
         return principal / tenure_months
 
     monthly_rate = (rate_pct / 100.0) / 12.0
-    factor = (1.0 + monthly_rate) ** tenure_months
-    return principal * monthly_rate * factor / (factor - 1.0)
+    try:
+        factor = (1.0 + monthly_rate) ** tenure_months
+        result = principal * monthly_rate * factor / (factor - 1.0)
+    except OverflowError:
+        denom = 1.0 - (1.0 + monthly_rate) ** (-tenure_months)
+        result = principal * monthly_rate / denom
+    if not math.isfinite(result):
+        raise ValueError(
+            f"EMI calculation overflowed for principal={principal!r}, "
+            f"annual_nominal_rate_pct={rate_pct!r}, tenure_months={tenure_months!r}"
+        )
+    return result
 
 
 def build_cash_flows(
@@ -153,6 +163,8 @@ def build_cash_flows(
 
     validated_extras: dict[int, float] = {}
     if extra_period_charges is not None:
+        if not isinstance(extra_period_charges, Mapping):
+            raise ValueError("extra_period_charges must be a mapping of period int to non-negative amount")
         for period, amount in extra_period_charges.items():
             if isinstance(period, bool) or not isinstance(period, int) or not (1 <= period <= tenure_months):
                 raise ValueError(
@@ -166,7 +178,7 @@ def build_cash_flows(
     flows: list[float] = [net]
     for period in range(1, tenure_months + 1):
         outflow = emi + recurring + validated_extras.get(period, 0.0)
-        flows.append(-outflow)
+        flows.append(0.0 if outflow == 0.0 else -outflow)
 
     return validate_cash_flows(flows)
 

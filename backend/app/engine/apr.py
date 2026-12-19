@@ -59,9 +59,9 @@ class APRResult:
 
 
 def npv(rate: float, cash_flows: Sequence[float]) -> float:
-    """Evaluate ``sum(cf_t / (1 + rate)^t)`` for ``rate > -1.0``."""
-    if rate <= -1.0:
-        raise ValueError(f"Discount rate must be > -1.0, got {rate!r}")
+    """Evaluate ``sum(cf_t / (1 + rate)^t)`` for finite ``rate > -1.0``."""
+    if isinstance(rate, bool) or not isinstance(rate, (int, float)) or not math.isfinite(rate) or rate <= -1.0:
+        raise ValueError(f"Discount rate must be a finite number > -1.0, got {rate!r}")
     one_plus_r = 1.0 + rate
     total = 0.0
     discount = 1.0
@@ -72,14 +72,20 @@ def npv(rate: float, cash_flows: Sequence[float]) -> float:
             discount *= one_plus_r
             if not math.isfinite(discount):
                 break
+            if discount == 0.0:
+                if cf == 0.0:
+                    continue
+                return math.copysign(math.inf, cf)
             total += cf / discount
+            if not math.isfinite(total):
+                return total
     return total
 
 
 def npv_derivative(rate: float, cash_flows: Sequence[float]) -> float:
     """Evaluate first derivative ``d/dr NPV(r) = sum(-t * cf_t / (1 + rate)^(t+1))``."""
-    if rate <= -1.0:
-        raise ValueError(f"Discount rate must be > -1.0, got {rate!r}")
+    if isinstance(rate, bool) or not isinstance(rate, (int, float)) or not math.isfinite(rate) or rate <= -1.0:
+        raise ValueError(f"Discount rate must be a finite number > -1.0, got {rate!r}")
     one_plus_r = 1.0 + rate
     total = 0.0
     discount = one_plus_r  # (1 + r)^1
@@ -87,7 +93,14 @@ def npv_derivative(rate: float, cash_flows: Sequence[float]) -> float:
         discount *= one_plus_r  # (1 + r)^(t+1)
         if not math.isfinite(discount):
             break
-        total -= (t * cash_flows[t]) / discount
+        cf = cash_flows[t]
+        if discount == 0.0:
+            if cf == 0.0:
+                continue
+            return math.copysign(math.inf, -cf)
+        total -= (t * cf) / discount
+        if not math.isfinite(total):
+            return total
     return total
 
 
@@ -141,6 +154,8 @@ def _find_sign_bracket(cash_flows: Sequence[float]) -> tuple[float, float, float
             f_hi = npv(hi, cash_flows)
             if f_hi < 0.0:
                 return lo, hi, f_lo, f_hi
+            if f_hi == 0.0:
+                return hi, hi, 0.0, 0.0
             lo = hi
             f_lo = f_hi
             hi *= 2.0
@@ -163,12 +178,35 @@ def calculate_monthly_irr(
 
     Returns ``(monthly_irr, iterations, residual, converged)``.
     """
-    if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)) or tolerance <= 0.0:
-        raise ValueError(f"tolerance must be a positive float, got {tolerance!r}")
+    if (
+        isinstance(tolerance, bool)
+        or not isinstance(tolerance, (int, float))
+        or not math.isfinite(tolerance)
+        or tolerance <= 0.0
+    ):
+        raise ValueError(f"tolerance must be a finite positive float, got {tolerance!r}")
     if isinstance(max_iterations, bool) or not isinstance(max_iterations, int) or max_iterations < 1:
         raise ValueError(f"max_iterations must be a positive integer, got {max_iterations!r}")
 
     flows = validate_cash_flows(cash_flows)
+
+    # Count non-zero sign transitions; >1 may yield multiple real IRR roots
+    # (Descartes' rule of signs). Standard borrower loans [+N, -E1..-En] have exactly 1.
+    sign_changes = 0
+    prev_sign = 0
+    for cf in flows:
+        if cf == 0.0:
+            continue
+        cur_sign = 1 if cf > 0.0 else -1
+        if prev_sign != 0 and cur_sign != prev_sign:
+            sign_changes += 1
+        prev_sign = cur_sign
+    if sign_changes > 1:
+        raise ValueError(
+            "Ambiguous cash-flow series with multiple sign changes may have multiple IRR roots; "
+            "provide a standard single-sign-change loan cash-flow vector."
+        )
+
     scale = max(abs(cf) for cf in flows)
     # Scale-aware residual target ensures large INR principals (e.g. Rs 5,00,000)
     # converge cleanly to IEEE-754 double precision while keeping tolerance <= 1e-10.
@@ -176,6 +214,8 @@ def calculate_monthly_irr(
 
     lo, hi, f_lo, f_hi = _find_sign_bracket(flows)
     if lo == hi:
+        if not math.isfinite(lo) or lo <= -1.0:
+            raise ValueError(f"Computed monthly IRR must be finite and > -1.0, got {lo!r}")
         return lo, 0, npv(lo, flows), True
 
     # Initialize estimate at midpoint of bracket.
@@ -219,6 +259,9 @@ def calculate_monthly_irr(
     if not converged and (hi - lo) <= tolerance and abs(f) <= f_tol * 10.0:
         converged = True
 
+    if not math.isfinite(r) or r <= -1.0:
+        raise ValueError(f"Computed monthly IRR must be finite and > -1.0, got {r!r}")
+
     return r, iterations, f, converged
 
 
@@ -239,7 +282,12 @@ def calculate_apr(
         tolerance=tolerance,
         max_iterations=max_iterations,
     )
-    apr_effective_pct = ((1.0 + monthly_irr) ** 12 - 1.0) * 100.0
+    try:
+        apr_effective_pct = ((1.0 + monthly_irr) ** 12 - 1.0) * 100.0
+    except OverflowError as exc:
+        raise ValueError(f"Effective APR overflowed for monthly_irr={monthly_irr!r}") from exc
+    if not math.isfinite(apr_effective_pct):
+        raise ValueError(f"Effective APR is not finite for monthly_irr={monthly_irr!r}")
     apr_nominal_pct = 12.0 * monthly_irr * 100.0
 
     return APRResult(

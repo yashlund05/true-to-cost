@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from backend.app.engine.apr import (
     calculate_disclosed_fee_apr,
     calculate_monthly_irr,
     npv,
+    npv_derivative,
 )
 from backend.app.engine.cashflows import (
     build_cash_flows,
@@ -219,3 +221,95 @@ class TestEdgeCasesAndValidation:
         assert payload["nominal_label"] == "nominal"
         assert payload["effective_annual_used"] is True
         assert len(payload["cash_flows"]) == 37
+
+    def test_negative_irr_loan(self) -> None:
+        result = calculate_apr([10000, -4500, -4500])
+        assert result.converged is True
+        assert result.monthly_irr < 0.0
+        assert result.apr_effective_pct < 0.0
+        assert result.apr_nominal_pct < 0.0
+        assert abs(npv(result.monthly_irr, result.cash_flows)) <= 1e-9
+
+    def test_ultra_low_positive_rate(self) -> None:
+        pmt = calculate_reducing_balance_emi(100000, 0.01, 12)
+        result = calculate_disclosed_fee_apr(principal_inr=100000, emi_inr=pmt, tenure_months=12)
+        assert result.converged is True
+        assert result.monthly_irr > 0.0
+        assert result.apr_nominal_pct == pytest.approx(0.01, abs=1e-6)
+        assert result.apr_effective_pct == pytest.approx(((1.0 + 0.0001 / 12.0) ** 12 - 1.0) * 100.0, abs=1e-6)
+        assert abs(npv(result.monthly_irr, result.cash_flows)) <= 1e-9
+
+    def test_very_high_rate_short_loan(self) -> None:
+        # 1-month loan: borrow 1,000 net, repay 2,500 => r_m = 1.5 (150% monthly)
+        result = calculate_apr([1000, -2500])
+        assert result.converged is True
+        assert result.monthly_irr == pytest.approx(1.5, abs=1e-10)
+        assert result.apr_nominal_pct == pytest.approx(1800.0, abs=1e-6)
+        assert result.apr_effective_pct == pytest.approx(((1.0 + 1.5) ** 12 - 1.0) * 100.0, rel=1e-9)
+        assert abs(npv(result.monthly_irr, result.cash_flows)) <= 1e-9
+
+    @pytest.mark.parametrize("tenure_months", [240, 360])
+    def test_long_tenure_convergence_and_residual(self, tenure_months: int) -> None:
+        principal = 5_000_000.0
+        annual_rate_pct = 9.5
+        pmt = calculate_reducing_balance_emi(principal, annual_rate_pct, tenure_months)
+        result = calculate_disclosed_fee_apr(
+            principal_inr=principal,
+            emi_inr=pmt,
+            tenure_months=tenure_months,
+        )
+        assert result.converged is True
+        assert result.apr_nominal_pct == pytest.approx(annual_rate_pct, abs=1e-6)
+        assert result.apr_effective_pct == pytest.approx(
+            ((1.0 + annual_rate_pct / 1200.0) ** 12 - 1.0) * 100.0,
+            abs=1e-6,
+        )
+        assert abs(result.residual) <= max(DEFAULT_TOLERANCE, 1e-14 * principal) * 10.0
+        assert abs(npv(result.monthly_irr, result.cash_flows)) <= 1e-6
+
+    def test_multiple_sign_changes_rejected(self) -> None:
+        # Non-standard cash flows with >1 sign change can have multiple IRR roots and must be rejected.
+        flows = [1000, -3000, 2200]
+        with pytest.raises(ValueError, match="multiple sign changes"):
+            calculate_apr(flows)
+
+    @pytest.mark.parametrize("bad_rate", [math.nan, math.inf, -math.inf, True, False, "0.1", -1.0, -1.5])
+    def test_npv_and_derivative_reject_bad_rates(self, bad_rate: object) -> None:
+        flows = [1000, -600, -600]
+        with pytest.raises(ValueError):
+            npv(bad_rate, flows)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            npv_derivative(bad_rate, flows)  # type: ignore[arg-type]
+
+    def test_negative_rate_underflow_does_not_raise_zero_division(self) -> None:
+        flows = [100.0] + [-1.0] * 100
+        val = npv(-0.9999, flows)
+        deriv = npv_derivative(-0.9999, flows)
+        assert val == -math.inf
+        assert deriv == math.inf
+
+    @pytest.mark.parametrize("bad_tol", [math.nan, math.inf, -math.inf, True, False, 0.0, -1e-10])
+    def test_invalid_tolerance_rejected(self, bad_tol: object) -> None:
+        with pytest.raises(ValueError):
+            calculate_monthly_irr([1000, -600, -600], tolerance=bad_tol)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("bad_iter", [True, False, 0, -5, 1.5])
+    def test_invalid_max_iterations_rejected(self, bad_iter: object) -> None:
+        with pytest.raises(ValueError):
+            calculate_monthly_irr([1000, -600, -600], max_iterations=bad_iter)  # type: ignore[arg-type]
+
+    def test_determinism_and_repeatability_and_no_aliasing(self) -> None:
+        flows = [467280.0] + [-17086.0] * 36
+        original_copy = list(flows)
+        results = [calculate_apr(flows) for _ in range(3)]
+        assert flows == original_copy
+        for res in results[1:]:
+            assert res.monthly_irr == results[0].monthly_irr
+            assert res.apr_effective_pct == results[0].apr_effective_pct
+            assert res.apr_nominal_pct == results[0].apr_nominal_pct
+            assert res.iterations == results[0].iterations
+            assert res.residual == results[0].residual
+            assert res.converged == results[0].converged
+        payload = results[0].to_dict()
+        payload["cash_flows"].append(-999.0)
+        assert len(results[0].cash_flows) == 37

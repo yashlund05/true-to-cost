@@ -6,17 +6,22 @@ Zero external dependencies. Strict ISO-8601 (YYYY-MM-DD) parsing.
 from __future__ import annotations
 
 import calendar
-from datetime import date
+from datetime import date, datetime
+import re
+
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def parse_iso_date(value: str | date) -> date:
     """Parse an ISO-8601 date string (``YYYY-MM-DD``) or return a ``date``."""
+    if isinstance(value, datetime):
+        raise ValueError(f"Expected ISO date string 'YYYY-MM-DD' or date, got datetime: {value!r}")
     if isinstance(value, date):
         return value
     if not isinstance(value, str):
         raise ValueError(f"Expected ISO date string 'YYYY-MM-DD' or date, got {type(value).__name__}")
     text = value.strip()
-    if len(text) != 10:
+    if not _ISO_DATE_RE.fullmatch(text):
         raise ValueError(f"Invalid ISO date format (expected YYYY-MM-DD): {value!r}")
     try:
         return date.fromisoformat(text)

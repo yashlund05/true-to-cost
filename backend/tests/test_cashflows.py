@@ -72,7 +72,9 @@ class TestValidateCashFlows:
             [0, 0, 0],
             [10000, math.nan, -500],
             [10000, math.inf, -500],
+            [10000, -math.inf, -500],
             [10000, True, -500],
+            ["1000", "-600", "-600"],
             "not-a-vector",
         ],
     )
@@ -153,3 +155,29 @@ class TestReducingBalanceEmiAndCashFlows:
         assert schedule[-1]["closing_balance"] == 0.0
         total_principal = sum(float(row["principal_component_inr"]) for row in schedule)  # type: ignore[arg-type]
         assert total_principal == pytest.approx(20000.0, abs=1e-6)
+
+    @pytest.mark.parametrize("tenure_months", [240, 360])
+    def test_long_tenure_amortization_closes_to_zero(self, tenure_months: int) -> None:
+        schedule = build_amortization_schedule(5_000_000, 9.5, tenure_months)
+        assert len(schedule) == tenure_months
+        # Absolute 1e-9 clamp in build_amortization_schedule leaves ~1.7e-7 float drift on Rs 50L
+        assert schedule[-1]["closing_balance"] == pytest.approx(0.0, abs=1e-6)
+        total_principal = sum(float(row["principal_component_inr"]) for row in schedule)  # type: ignore[arg-type]
+        assert total_principal == pytest.approx(5_000_000.0, abs=1e-4)
+
+    def test_emi_overflow_fallback_and_extreme_value_error(self) -> None:
+        pmt = calculate_reducing_balance_emi(10000, 10000, 1200)
+        assert math.isfinite(pmt)
+        assert pmt == pytest.approx(10000 * (100.0 / 12.0), rel=1e-12)
+        with pytest.raises(ValueError):
+            calculate_reducing_balance_emi(1e308, 1e10, 1200)
+
+    def test_build_cash_flows_rejects_non_mapping_extra_charges(self) -> None:
+        with pytest.raises(ValueError):
+            build_cash_flows(1000, 100, 12, extra_period_charges=[(1, 10)])  # type: ignore[arg-type]
+
+    def test_build_cash_flows_normalizes_negative_zero_to_positive_zero(self) -> None:
+        flows = build_cash_flows(1000, 0, 3, extra_period_charges={3: 1000})
+        assert flows == [1000.0, 0.0, 0.0, -1000.0]
+        assert math.copysign(1.0, flows[1]) == 1.0
+        assert math.copysign(1.0, flows[2]) == 1.0
