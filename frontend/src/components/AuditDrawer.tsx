@@ -195,7 +195,7 @@ export function AuditDrawer({ open, activeCase, health, onClose }: AuditDrawerPr
             ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto bg-surface-canvas p-5">
+          <div key={tab} className="tab-panel-enter flex-1 overflow-y-auto bg-surface-canvas p-5">
             {tab === 'events' ? (
               events.length === 0 ? (
                 <p className="text-xs text-slate-500">No audit events recorded yet.</p>
