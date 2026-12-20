@@ -1,3 +1,5 @@
+@import 'lenis/dist/lenis.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -575,4 +577,32 @@
     padding: 0 !important;
     box-shadow: none !important;
   }
+}
+
+/* Landing page 3D & architectural grid utilities */
+body {
+  overflow-x: clip;
+}
+
+.font-display {
+  font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+}
+
+.perspective-1400 {
+  perspective: 1400px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+}
+
+.bg-architectural-grid {
+  background-image:
+    linear-gradient(to right, rgba(203, 211, 225, 0.45) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(203, 211, 225, 0.45) 1px, transparent 1px);
+  background-size: 32px 32px;
 }

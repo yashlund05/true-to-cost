@@ -8,6 +8,7 @@ import { EvidenceDrawer } from './components/EvidenceDrawer';
 import { FindingsStep } from './components/FindingsStep';
 import { Footer } from './components/Footer';
 import { ReadingStep } from './components/ReadingStep';
+import { LandingPage } from './landing/LandingPage';
 import { TopNav, VIEW_PATHS, pathToView, type WorkspaceView } from './components/TopNav';
 import { UploadStep } from './components/UploadStep';
 import { AlertBanner } from './components/ui/AlertBanner';
@@ -464,6 +465,15 @@ export function App() {
       detail: banner.detail,
     });
   }, [banner]);
+
+  if (view === 'landing') {
+    return (
+      <>
+        <LandingPage onSeeDashboard={() => navigate('dashboard')} />
+        <AnimatedToast toast={toast} onDismiss={() => setToast(null)} />
+      </>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col text-slate-900">

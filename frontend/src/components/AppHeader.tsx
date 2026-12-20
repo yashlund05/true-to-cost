@@ -8,6 +8,11 @@ interface AppHeaderProps {
 }
 
 const VIEW_META: Record<WorkspaceView, { title: string; subtitle: string; eyebrow: string }> = {
+  landing: {
+    eyebrow: 'Welcome',
+    title: 'True-To-Cost',
+    subtitle: 'Loan transparency, APR forensics & grievance drafting',
+  },
   dashboard: {
     eyebrow: 'Overview',
     title: 'Dashboard Overview',

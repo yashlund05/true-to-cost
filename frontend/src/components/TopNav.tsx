@@ -18,10 +18,11 @@ import { useState } from 'react';
 import type { CaseDetailResponse, HealthResponse } from '../types/api';
 import { verifyChainLinkage } from '../utils/format';
 
-export type WorkspaceView = 'dashboard' | 1 | 2 | 3 | 4;
+export type WorkspaceView = 'landing' | 'dashboard' | 1 | 2 | 3 | 4;
 
 export const VIEW_PATHS: Record<WorkspaceView, string> = {
-  dashboard: '/',
+  landing: '/',
+  dashboard: '/dashboard',
   1: '/upload',
   2: '/reading',
   3: '/findings',
@@ -30,11 +31,12 @@ export const VIEW_PATHS: Record<WorkspaceView, string> = {
 
 export function pathToView(pathname: string): WorkspaceView {
   const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/dashboard') return 'dashboard';
   if (clean === '/upload') return 1;
   if (clean === '/reading') return 2;
   if (clean === '/findings') return 3;
   if (clean === '/draft') return 4;
-  return 'dashboard';
+  return 'landing';
 }
 
 interface TopNavProps {
@@ -86,7 +88,7 @@ export function TopNav({
   const isLocalStorage = health !== null && health.storage_mode !== 'firestore_gcs';
 
   function canVisit(view: WorkspaceView): boolean {
-    if (view === 'dashboard' || view === 1) return true;
+    if (view === 'landing' || view === 'dashboard' || view === 1) return true;
     if (!activeCase) return false;
     if (view === 2) return hasDocs || hasExtraction;
     if (view === 3 || view === 4) return hasAnalysis;
@@ -113,10 +115,10 @@ export function TopNav({
       <div className="mx-auto flex h-[70px] max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         {/* Brand — Vantage Bank serif + champagne gold emblem */}
         <a
-          href={VIEW_PATHS.dashboard}
+          href={VIEW_PATHS.landing}
           onClick={(e) => {
             e.preventDefault();
-            handleNavigate('dashboard');
+            handleNavigate('landing');
           }}
           className="flex shrink-0 items-center gap-2.5 text-left"
         >
