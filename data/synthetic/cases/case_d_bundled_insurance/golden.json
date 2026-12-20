@@ -1,0 +1,37 @@
+{
+  "case_key": "case_d_bundled_insurance",
+  "title": "Case D \u2014 Consumer Finance Loan with Bundled Insurance",
+  "synthetic_disclaimer": "100% synthetic test data generated for True-To-Cost.",
+  "borrower_name": "Ananya Deshmukh",
+  "lender_name": "NavBharat Auto & Consumer Finance Ltd.",
+  "loan_account": "NBA-CF-2026-19305",
+  "sanctioned_principal_inr": 150000.0,
+  "disclosed_processing_fee_inr": 2250.0,
+  "undisclosed_charges_total_inr": 7750.0,
+  "undisclosed_debits": [
+    {
+      "date": "2026-11-01",
+      "narration": "NAVBHARAT GROUP CREDIT LIFE RIDER",
+      "amount_inr": 6400.0,
+      "category": "unconsented_bundled_insurance"
+    },
+    {
+      "date": "2026-11-01",
+      "narration": "STAMP DUTY & CERSAI ADMIN SURCHARGE",
+      "amount_inr": 1350.0,
+      "category": "undisclosed_surcharge"
+    }
+  ],
+  "disclosed_net_disbursed_inr": 147750.0,
+  "actual_net_disbursed_inr": 140000.0,
+  "emi_inr": 9317.0,
+  "tenure_months": 18,
+  "apr_disclosed_effective_pct": 17.723933,
+  "apr_disclosed_nominal_pct": 16.428657,
+  "apr_actual_effective_pct": 26.437504,
+  "apr_actual_nominal_pct": 23.688576,
+  "apr_gap_effective_pp": 8.713571,
+  "apr_gap_bps": 871,
+  "grievance_status": "Pending bank complaint \u2014 Preliminary draft mode",
+  "engine_convention": "EFFECTIVE_ANNUALIZED_1_PLUS_RM_POW_12_MINUS_1_TOL_1E-10"
+}

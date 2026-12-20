@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from io import BytesIO
 import re
+from io import BytesIO
 
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.shared import Inches, Pt, RGBColor
 
-from ..schemas import Draft, EligibilityDecision, Finding, MANDATORY_DISCLAIMER
+from ..schemas import MANDATORY_DISCLAIMER, Draft, EligibilityDecision, Finding
 
 NAVY_RGB = RGBColor(0x0F, 0x27, 0x47)
 TEAL_RGB = RGBColor(0x0D, 0x94, 0x88)
@@ -107,7 +107,11 @@ def export_draft_docx(
                 cell_r.font.color.rgb = NAVY_RGB
                 cell_r.font.size = Pt(9)
             for r_idx, f in enumerate(relevant, start=1):
-                amt = f"Rs. {f.amount_impact_inr:,.2f}" if f.amount_impact_inr is not None else "—"
+                amt = (
+                    f"Rs. {f.amount_impact_inr:,.2f}"
+                    if f.amount_impact_inr is not None
+                    else "—"
+                )
                 vals = [f.finding_id, f.rule_id, f.consent_status.value, amt, f.title]
                 for c_idx, val in enumerate(vals):
                     cr = f_table.rows[r_idx].cells[c_idx].paragraphs[0].add_run(val)

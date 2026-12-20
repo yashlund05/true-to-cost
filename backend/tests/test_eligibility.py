@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from backend.app.eligibility import evaluate_eligibility
-from backend.app.schemas import (
+from app.eligibility import evaluate_eligibility
+from app.schemas import (
     ApplicableTimelineSource,
     DraftMode,
     EligibilityStatus,
@@ -69,7 +69,9 @@ def test_rule_07_approach_re_first() -> None:
 
 
 def test_rule_08_missing_core_info_and_bad_date() -> None:
-    res = evaluate_eligibility(GrievanceContext(approached_re_first=None), evaluation_date="2026-12-18")
+    res = evaluate_eligibility(
+        GrievanceContext(approached_re_first=None), evaluation_date="2026-12-18"
+    )
     assert res.rule_applied == "RBIOS_2026_R07_MISSING_CORE_INFO"
     assert res.eligibility_status == EligibilityStatus.NEEDS_MORE_INFORMATION
 

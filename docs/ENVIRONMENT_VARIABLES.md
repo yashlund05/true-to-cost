@@ -36,8 +36,8 @@ Model IDs are **never hardcoded** in business logic. All three Gemini callers (`
 | Variable | Type / Values | Default / Placeholder | Required | Secret Handling |
 | --- | --- | --- | --- | --- |
 | `GEMINI_API_KEY` | string | `your-gemini-api-key-here` | Required for live Gemini | **Secret.** Store in Secret Manager (`gemini-api-key`). Placeholder/empty values set `gemini_configured=false` and route to visibly badged `demo_fallback` when enabled. |
-| `GEMINI_MODEL_EXTRACTION` | string (model ID) | `""` (example: `gemini-2.5-flash`) | Required for live extraction | Configurable model ID for multimodal KFS / statement / screenshot extraction (`extract.py`). |
-| `GEMINI_MODEL_DRAFTING` | string (model ID) | `""` (example: `gemini-2.5-flash`) | Required for live drafting | Configurable model ID for complaint drafting (`draft.py`) and plain-language explanations (`explain.py`). |
+| `GEMINI_MODEL_EXTRACTION` | string (model ID) | `""` (example: `gemini-3.5-flash-lite`) | Required for live extraction | Configurable model ID for multimodal KFS / statement / screenshot extraction (`extract.py`). |
+| `GEMINI_MODEL_DRAFTING` | string (model ID) | `""` (example: `gemini-3.5-flash-lite`) | Required for live drafting | Configurable model ID for complaint drafting (`draft.py`) and plain-language explanations (`explain.py`). |
 | `GEMINI_TIMEOUT_SECONDS` | integer (`5–120`) | `45` | Optional | Request timeout passed to the `google-genai` SDK client (converted to milliseconds). |
 
 ## 4. Storage, Persistence & Fallback (`config.py`, `extract.py`, `store.py`)
@@ -50,7 +50,8 @@ Model IDs are **never hardcoded** in business logic. All three Gemini callers (`
 | `FIRESTORE_DATABASE` | string | `(default)` | Optional | Firestore database ID when `STORAGE_MODE=gcp`. |
 | `DEMO_FALLBACK_ENABLED` | boolean | `true` | Optional | Allows `POST /api/sample` and visibly badged `demo_fallback` extraction/drafting when live Gemini is unavailable. |
 | `USE_CACHED_EXTRACTION` | `1` \| `true` \| `yes` (or unset) | `""` (disabled) | Optional | Direct `os.getenv` in `backend/app/extract.py`. Forces cached extraction from `data/synthetic/cached_extraction.json`. |
-| `STORE` | `memory` \| `firestore` \| `gcp` \| `firestore_gcs` | `""` (falls back to `STORAGE_MODE`) | Optional | Direct `os.getenv` override in `backend/app/store.py` (`get_store()`). Raises `NotImplementedError("Phase 8")` if set to `firestore` / `gcp` / `firestore_gcs`. |
+| `STORE` | `memory` \| `local` \| `firestore` \| `gcp` \| `firestore_gcs` | `""` (falls back to `STORAGE_MODE`) | Optional | Direct `os.getenv` override in `backend/app/store.py` (`get_store()`). Firestore/GCS modes construct the durable adapter and fail closed with `StorageBackendError` if required configuration or dependencies are missing. |
+| `RUN_LIVE_GEMINI_TESTS` | `1` \| `true` \| `yes` (or unset) | `""` (disabled) | Test-only | Explicitly enables live Gemini tests. Local test runs skip external-network tests unless this is set. |
 
 ---
 

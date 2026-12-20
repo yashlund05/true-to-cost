@@ -1,4 +1,8 @@
-"""Phase 3 case management and document extraction routes (prefix /api)."""
+"""Legacy Phase 3 routes kept for isolated compatibility tests.
+
+The production application is defined exclusively in ``app.main`` and does not
+mount this router, preventing duplicate endpoint implementations.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +18,9 @@ from app.store import AsyncCaseStore, StoredDocument, get_store
 router = APIRouter(prefix="/api", tags=["cases"])
 
 ALLOWED_KINDS: frozenset[str] = frozenset(REQUIRED_DOC_KINDS)
-ALLOWED_MIMES: frozenset[str] = frozenset({"application/pdf", "image/png", "image/jpeg"})
+ALLOWED_MIMES: frozenset[str] = frozenset(
+    {"application/pdf", "image/png", "image/jpeg"}
+)
 
 _MAGIC_PREFIXES: dict[str, bytes] = {
     "application/pdf": b"%PDF",
@@ -147,7 +153,9 @@ async def get_case(
         "case_id": case.case_id,
         "status": case.status,
         "documents": [_doc_meta(doc) for doc in case.documents.values()],
-        "extraction": case.extraction.model_dump(mode="json") if case.extraction else None,
+        "extraction": case.extraction.model_dump(mode="json")
+        if case.extraction
+        else None,
         "fallback": case.fallback,
     }
 
@@ -164,8 +172,12 @@ async def create_sample_case(
     for kind, filename, mime in _SAMPLE_DOCS:
         path = synth_dir / filename
         if not path.is_file():
-            raise HTTPException(status_code=500, detail=f"Sample fixture missing: {filename}")
-        stored = await store.add_document(case.case_id, kind, filename, mime, path.read_bytes())
+            raise HTTPException(
+                status_code=500, detail=f"Sample fixture missing: {filename}"
+            )
+        stored = await store.add_document(
+            case.case_id, kind, filename, mime, path.read_bytes()
+        )
         docs_meta.append(_doc_meta(stored))
 
     updated = await store.get_case(case.case_id)

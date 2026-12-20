@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any, Literal
 
@@ -19,7 +19,7 @@ GENESIS_PREV_HASH = "0" * 64
 
 def utc_now_iso() -> str:
     """Return current UTC timestamp formatted as YYYY-MM-DDTHH:MM:SSZ."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # ------------------------------------------------------------------------------
@@ -136,7 +136,9 @@ class SourceRef(StrictModel):
         if v is None:
             return None
         if len(v) != 4:
-            raise ValueError("bbox must contain exactly 4 floats [ymin, xmin, ymax, xmax]")
+            raise ValueError(
+                "bbox must contain exactly 4 floats [ymin, xmin, ymax, xmax]"
+            )
         if any(coord < 0.0 or coord > 1.0 for coord in v):
             raise ValueError("bbox coordinates must be normalized in [0.0, 1.0]")
         if v[0] > v[2] or v[1] > v[3]:
@@ -307,6 +309,7 @@ class Draft(StrictModel):
     draft_mode: DraftMode
     subject: str
     body_markdown: str
+    claimed_amount: float = Field(default=0.0, ge=0.0)
     approved_finding_ids: list[str] = Field(default_factory=list)
     evidence_refs: list[SourceRef] = Field(default_factory=list)
     approval_id: str

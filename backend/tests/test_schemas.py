@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import pytest
-from pydantic import ValidationError
-
 from app.schemas import (
     APR_CONVENTION,
     GENESIS_PREV_HASH,
+    KFS,
     MANDATORY_DISCLAIMER,
     Analysis,
     ApplicableTimelineSource,
@@ -30,7 +29,6 @@ from app.schemas import (
     FindingLifecycle,
     FindingSeverity,
     GrievanceContext,
-    KFS,
     MarketingClaim,
     REResponseStatus,
     Screenshot,
@@ -40,6 +38,7 @@ from app.schemas import (
     ToolCallStatus,
     ToolCallTrace,
 )
+from pydantic import ValidationError
 
 
 def test_constants_match_contract() -> None:
@@ -140,16 +139,24 @@ def test_source_ref_bbox_valid_and_invalid() -> None:
         SourceRef(document_id="doc_1", doc_type=DocumentType.kfs, bbox=[0.1, 0.2, 0.3])
 
     with pytest.raises(ValidationError, match="normalized in \\[0.0, 1.0\\]"):
-        SourceRef(document_id="doc_1", doc_type=DocumentType.kfs, bbox=[-0.1, 0.2, 0.5, 0.6])
+        SourceRef(
+            document_id="doc_1", doc_type=DocumentType.kfs, bbox=[-0.1, 0.2, 0.5, 0.6]
+        )
 
     with pytest.raises(ValidationError, match="normalized in \\[0.0, 1.0\\]"):
-        SourceRef(document_id="doc_1", doc_type=DocumentType.kfs, bbox=[0.1, 0.2, 1.2, 0.6])
+        SourceRef(
+            document_id="doc_1", doc_type=DocumentType.kfs, bbox=[0.1, 0.2, 1.2, 0.6]
+        )
 
     with pytest.raises(ValidationError, match="ymin <= ymax and xmin <= xmax"):
-        SourceRef(document_id="doc_1", doc_type=DocumentType.kfs, bbox=[0.8, 0.2, 0.1, 0.9])
+        SourceRef(
+            document_id="doc_1", doc_type=DocumentType.kfs, bbox=[0.8, 0.2, 0.1, 0.9]
+        )
 
     with pytest.raises(ValidationError, match="ymin <= ymax and xmin <= xmax"):
-        SourceRef(document_id="doc_1", doc_type=DocumentType.kfs, bbox=[0.1, 0.9, 0.8, 0.2])
+        SourceRef(
+            document_id="doc_1", doc_type=DocumentType.kfs, bbox=[0.1, 0.9, 0.8, 0.2]
+        )
 
 
 def test_core_entity_roundtrip() -> None:
@@ -170,7 +177,9 @@ def test_core_entity_roundtrip() -> None:
             tenure_months=36,
             disclosed_apr_pct=14.84,
             emi_amount_inr=17086.0,
-            upfront_fees=[FeeItem(label="Processing Fee", amount_inr=6000.0, source_ref=ref)],
+            upfront_fees=[
+                FeeItem(label="Processing Fee", amount_inr=6000.0, source_ref=ref)
+            ],
             source_refs=[ref],
         ),
         statement=Statement(
@@ -188,7 +197,11 @@ def test_core_entity_roundtrip() -> None:
         ),
         screenshot=Screenshot(
             app_or_platform="Meridian Instant",
-            claims=[MarketingClaim(claim_text="Zero hidden charges", claim_category="no_hidden_charges")],
+            claims=[
+                MarketingClaim(
+                    claim_text="Zero hidden charges", claim_category="no_hidden_charges"
+                )
+            ],
         ),
         grievance_context=GrievanceContext(approached_re_first=True),
         user_confirmed=True,

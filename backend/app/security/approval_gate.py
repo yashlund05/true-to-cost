@@ -12,8 +12,9 @@ Rejects draft generation (`POST /api/cases/{id}/draft`) with HTTP 403
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
 
 APPROVAL_REQUIRED_CODE = "APPROVAL_REQUIRED"
 
@@ -127,7 +128,9 @@ def validate_approval_gate(
         _get_field(approval, "analysis_version") if approval is not None else None
     )
     approval_case_id = _get_field(approval, "case_id") if approval is not None else None
-    approval_stale = bool(_get_field(approval, "stale", False)) if approval is not None else False
+    approval_stale = (
+        bool(_get_field(approval, "stale", False)) if approval is not None else False
+    )
     confirmed_accuracy = (
         _get_field(approval, "confirmed_accuracy", False) is True
         if approval is not None
@@ -181,7 +184,11 @@ def validate_approval_gate(
             )
 
         # Condition (d): approval from older analysis_version or marked stale.
-        if active_analysis_version is None or approval_version != active_analysis_version or approval_stale:
+        if (
+            active_analysis_version is None
+            or approval_version != active_analysis_version
+            or approval_stale
+        ):
             violations.append(
                 {
                     "condition": "d",
@@ -338,7 +345,11 @@ def enforce_approval_gate(
         other_case_finding_ids=other_case_finding_ids,
     )
     if not result.allowed:
-        assert result.error_detail is not None
+        if result.error_detail is None:
+            raise ApprovalGateError(
+                message="Draft generation is blocked because approval validation failed.",
+                violations=result.violations,
+            )
         raise ApprovalGateError(
             message=result.error_detail["message"],
             violations=result.violations,

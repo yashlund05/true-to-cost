@@ -96,7 +96,9 @@ class CaseExtractionResult:
     elapsed_ms: int = 0
 
 
-def scan_text_for_injection_signals(text: str, *, document_id: str, doc_type: str) -> list[dict[str, Any]]:
+def scan_text_for_injection_signals(
+    text: str, *, document_id: str, doc_type: str
+) -> list[dict[str, Any]]:
     """Lightweight heuristic scan for prompt-injection phrases inside untrusted text."""
     if not text:
         return []
@@ -137,7 +139,13 @@ def sanitize_source_ref(
         return None
 
     page = raw.get("page")
-    if isinstance(page, bool) or not isinstance(page, int) or page < 1 or page_count_hint is not None and page > page_count_hint:
+    if (
+        isinstance(page, bool)
+        or not isinstance(page, int)
+        or page < 1
+        or page_count_hint is not None
+        and page > page_count_hint
+    ):
         page = None
 
     quote = raw.get("quote")
@@ -345,19 +353,35 @@ def _map_kfs_json(
             upfront_fees.append(fee_obj)
 
     interest_node = raw.get("interest_rate_percent")
-    interest_type = interest_node.get("rate_type") if isinstance(interest_node, dict) else None
+    interest_type = (
+        interest_node.get("rate_type") if isinstance(interest_node, dict) else None
+    )
     cooling_node = raw.get("cooling_off_period")
-    cooling_days = _to_int_or_none(cooling_node.get("days"), min_value=0) if isinstance(cooling_node, dict) else None
+    cooling_days = (
+        _to_int_or_none(cooling_node.get("days"), min_value=0)
+        if isinstance(cooling_node, dict)
+        else None
+    )
 
     kfs = KFS(
         lender_name=_scalar_value(raw.get("lender")) or None,
-        loan_account_masked=_mask_identifier(_scalar_value(raw.get("loan_product_or_ref"))),
-        principal_amount_inr=_to_positive_float_or_none(_scalar_value(raw.get("principal_amount"))),
-        net_disbursed_amount_inr=_to_float_or_none(_scalar_value(raw.get("net_disbursed_amount"))),
-        tenure_months=_to_int_or_none(_scalar_value(raw.get("tenure_months")), min_value=1),
+        loan_account_masked=_mask_identifier(
+            _scalar_value(raw.get("loan_product_or_ref"))
+        ),
+        principal_amount_inr=_to_positive_float_or_none(
+            _scalar_value(raw.get("principal_amount"))
+        ),
+        net_disbursed_amount_inr=_to_float_or_none(
+            _scalar_value(raw.get("net_disbursed_amount"))
+        ),
+        tenure_months=_to_int_or_none(
+            _scalar_value(raw.get("tenure_months")), min_value=1
+        ),
         interest_rate_pct=_to_float_or_none(_scalar_value(interest_node)),
         interest_type=str(interest_type) if interest_type else None,
-        disclosed_apr_pct=_to_float_or_none(_scalar_value(raw.get("disclosed_apr_percent"))),
+        disclosed_apr_pct=_to_float_or_none(
+            _scalar_value(raw.get("disclosed_apr_percent"))
+        ),
         emi_amount_inr=_to_positive_float_or_none(_scalar_value(raw.get("emi_amount"))),
         first_emi_date=_scalar_value(raw.get("first_emi_date")) or None,
         upfront_fees=upfront_fees,
@@ -367,8 +391,14 @@ def _map_kfs_json(
         nodal_officer=_format_officer_dict(raw.get("nodal_officer")),
         source_refs=refs,
     )
-    warnings = [str(w) for w in (raw.get("warnings") or []) + (raw.get("quality_notes") or []) if w]
-    signals = _collect_model_injection_signals(raw, document_id=document_id, doc_type=DocumentType.kfs)
+    warnings = [
+        str(w)
+        for w in (raw.get("warnings") or []) + (raw.get("quality_notes") or [])
+        if w
+    ]
+    signals = _collect_model_injection_signals(
+        raw, document_id=document_id, doc_type=DocumentType.kfs
+    )
     return kfs, warnings, signals
 
 
@@ -404,7 +434,9 @@ def _map_statement_json(
         transactions.append(
             StatementTransaction(
                 tx_date=tx_date,
-                description=redact_text(str(item.get("description") or "Loan Disbursal")),
+                description=redact_text(
+                    str(item.get("description") or "Loan Disbursal")
+                ),
                 debit_inr=0.0,
                 credit_inr=amt,
                 category="disbursal",
@@ -445,7 +477,11 @@ def _map_statement_json(
             )
         )
 
-    period = raw.get("statement_period") if isinstance(raw.get("statement_period"), dict) else {}
+    period = (
+        raw.get("statement_period")
+        if isinstance(raw.get("statement_period"), dict)
+        else {}
+    )
     stmt = Statement(
         bank_name=_scalar_value(raw.get("bank_name")) or None,
         account_id_masked=_mask_identifier(_scalar_value(raw.get("masked_account_id"))),
@@ -456,8 +492,14 @@ def _map_statement_json(
         transactions=transactions,
         source_refs=refs,
     )
-    warnings = [str(w) for w in (raw.get("warnings") or []) + (raw.get("quality_notes") or []) if w]
-    signals = _collect_model_injection_signals(raw, document_id=document_id, doc_type=DocumentType.statement)
+    warnings = [
+        str(w)
+        for w in (raw.get("warnings") or []) + (raw.get("quality_notes") or [])
+        if w
+    ]
+    signals = _collect_model_injection_signals(
+        raw, document_id=document_id, doc_type=DocumentType.statement
+    )
     return stmt, warnings, signals
 
 
@@ -469,8 +511,14 @@ def _map_screenshot_json(
 ) -> tuple[Screenshot, list[str], list[dict[str, Any]]]:
     refs: list[SourceRef] = []
     claims: list[MarketingClaim] = []
-    screen_ctx = raw.get("screen_context") if isinstance(raw.get("screen_context"), dict) else {}
-    ts_text = screen_ctx.get("iso_timestamp_if_clear") or screen_ctx.get("visible_timestamp") or None
+    screen_ctx = (
+        raw.get("screen_context") if isinstance(raw.get("screen_context"), dict) else {}
+    )
+    ts_text = (
+        screen_ctx.get("iso_timestamp_if_clear")
+        or screen_ctx.get("visible_timestamp")
+        or None
+    )
 
     for item in raw.get("marketing_claims") or []:
         if not isinstance(item, dict):
@@ -500,8 +548,14 @@ def _map_screenshot_json(
         claims=claims,
         source_refs=refs,
     )
-    warnings = [str(w) for w in (raw.get("warnings") or []) + (raw.get("quality_notes") or []) if w]
-    signals = _collect_model_injection_signals(raw, document_id=document_id, doc_type=DocumentType.screenshot)
+    warnings = [
+        str(w)
+        for w in (raw.get("warnings") or []) + (raw.get("quality_notes") or [])
+        if w
+    ]
+    signals = _collect_model_injection_signals(
+        raw, document_id=document_id, doc_type=DocumentType.screenshot
+    )
     return shot, warnings, signals
 
 
@@ -523,7 +577,9 @@ def _extract_single_document(
 
     upload_type = "screenshot"
     if doc.doc_type == DocumentType.kfs:
-        upload_type = "kfs_image_scan" if doc.content_type.startswith("image/") else "kfs_pdf"
+        upload_type = (
+            "kfs_image_scan" if doc.content_type.startswith("image/") else "kfs_pdf"
+        )
     elif doc.doc_type == DocumentType.statement:
         upload_type = "statement_pdf"
 
@@ -531,7 +587,9 @@ def _extract_single_document(
         case_id=case_id,
         document_id=doc.document_id,
         file_name=doc.filename,
-        page_count_hint=doc.page_count_hint if doc.page_count_hint is not None else "unknown",
+        page_count_hint=doc.page_count_hint
+        if doc.page_count_hint is not None
+        else "unknown",
         upload_type=upload_type,
         include_account_holder="false",
     )
@@ -565,12 +623,11 @@ def _extract_single_document(
         )
 
     # Also run lightweight heuristic scan if the file happens to contain plain UTF-8 text snippets.
-    try:
-        decoded = doc.data.decode("utf-8", errors="ignore")
-    except Exception:
-        decoded = ""
+    decoded = doc.data.decode("utf-8", errors="ignore")
     signals.extend(
-        scan_text_for_injection_signals(decoded, document_id=doc.document_id, doc_type=doc.doc_type.value)
+        scan_text_for_injection_signals(
+            decoded, document_id=doc.document_id, doc_type=doc.doc_type.value
+        )
     )
     return doc.doc_type, parsed, warnings, signals
 
@@ -594,11 +651,17 @@ def extract_case_documents(
     start = time.monotonic()
     cfg = config or get_config()
     client = gemini_client or GeminiClient(cfg)
-    fallback_allowed = cfg.demo_fallback_enabled if allow_demo_fallback is None else allow_demo_fallback
+    fallback_allowed = (
+        cfg.demo_fallback_enabled
+        if allow_demo_fallback is None
+        else allow_demo_fallback
+    )
 
     if not client.is_configured:
         if fallback_allowed:
-            fb = load_demo_fallback_extraction(config=cfg, fallback_reason="missing_api_key")
+            fb = load_demo_fallback_extraction(
+                config=cfg, fallback_reason="missing_api_key"
+            )
             return CaseExtractionResult(
                 extraction=fb.extraction,
                 mode=ExecutionMode.demo_fallback,
@@ -642,7 +705,9 @@ def extract_case_documents(
     max_workers = min(3, len(documents))
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         future_map = {
-            pool.submit(_extract_single_document, doc, case_id=case_id, client=client): doc
+            pool.submit(
+                _extract_single_document, doc, case_id=case_id, client=client
+            ): doc
             for doc in documents
         }
         for future, doc in future_map.items():
@@ -664,7 +729,7 @@ def extract_case_documents(
                 warnings.append(
                     f"Extraction failed for {doc.doc_type.value} document ({doc.document_id}): {exc.reason}."
                 )
-            except Exception:
+            except (KeyError, OSError, RuntimeError, TypeError, ValueError):
                 all_failed_reason = "extraction_error"
                 document_statuses[doc.document_id] = "failed"
                 warnings.append(
@@ -676,14 +741,21 @@ def extract_case_documents(
             f"Untrusted prompt-injection signal(s) detected ({len(injection_signals)}); embedded instructions were ignored."
         )
 
-    if succeeded_count == 0 and fallback_allowed and all_failed_reason in {
-        "missing_api_key",
-        "missing_model_id",
-        "quota_exceeded",
-        "timeout",
-        "service_unavailable",
-    }:
-        fb = load_demo_fallback_extraction(config=cfg, fallback_reason=all_failed_reason)
+    if (
+        succeeded_count == 0
+        and fallback_allowed
+        and all_failed_reason
+        in {
+            "missing_api_key",
+            "missing_model_id",
+            "quota_exceeded",
+            "timeout",
+            "service_unavailable",
+        }
+    ):
+        fb = load_demo_fallback_extraction(
+            config=cfg, fallback_reason=all_failed_reason
+        )
         return CaseExtractionResult(
             extraction=fb.extraction,
             mode=ExecutionMode.demo_fallback,
@@ -788,9 +860,15 @@ def _adapt_cached_extraction_json(raw: dict[str, Any]) -> Extraction:
         if not isinstance(src, dict):
             return None
         page = src.get("page")
-        page_int = page if isinstance(page, int) and not isinstance(page, bool) and page >= 1 else None
+        page_int = (
+            page
+            if isinstance(page, int) and not isinstance(page, bool) and page >= 1
+            else None
+        )
         quote = str(src.get("quote") or "").strip()[:500] or None
-        return SourceRef(document_id=doc_id, doc_type=doc_type, page=page_int, quote=quote)
+        return SourceRef(
+            document_id=doc_id, doc_type=doc_type, page=page_int, quote=quote
+        )
 
     kfs_refs: list[SourceRef] = []
     for key in (
@@ -844,7 +922,9 @@ def _adapt_cached_extraction_json(raw: dict[str, Any]) -> Extraction:
         first_emi_date=_val(raw_kfs.get("first_emi_date")),
         upfront_fees=upfront_fees,
         recurring_fees=recurring_fees,
-        cooling_off_days=_to_int_or_none(_val(raw_kfs.get("cooling_off_days")), min_value=0),
+        cooling_off_days=_to_int_or_none(
+            _val(raw_kfs.get("cooling_off_days")), min_value=0
+        ),
         grievance_officer=_format_officer_dict(raw_kfs.get("grievance_officer")),
         nodal_officer=_format_officer_dict(raw_kfs.get("nodal_officer")),
         source_refs=kfs_refs,
@@ -852,7 +932,9 @@ def _adapt_cached_extraction_json(raw: dict[str, Any]) -> Extraction:
 
     stmt_refs: list[SourceRef] = []
     transactions: list[StatementTransaction] = []
-    disb = raw_stmt.get("disbursal") if isinstance(raw_stmt.get("disbursal"), dict) else {}
+    disb = (
+        raw_stmt.get("disbursal") if isinstance(raw_stmt.get("disbursal"), dict) else {}
+    )
     disb_date = disb.get("date")
     disb_amt = _to_float_or_none(disb.get("amount"))
     disb_ref = _src(disb, DocumentType.statement, "doc-statement")
@@ -994,7 +1076,9 @@ async def _extract_one_doc_async(
             )
             raw_text = _extract_response_text(response)
             validated = schema_cls.model_validate_json(raw_text)
-            masked_model = schema_cls.model_validate(mask_obj(validated.model_dump(mode="json")))
+            masked_model = schema_cls.model_validate(
+                mask_obj(validated.model_dump(mode="json"))
+            )
             latency_ms = int((time.monotonic() - t0) * 1000)
             logger.info(
                 "extract_doc_ok doc_kind=%s byte_size=%d latency_ms=%d model_id=%s fallback=%s attempt=%d",
@@ -1006,7 +1090,14 @@ async def _extract_one_doc_async(
                 attempt + 1,
             )
             return masked_model
-        except (TimeoutError, ValidationError, json.JSONDecodeError, ValueError, RuntimeError, OSError) as exc:
+        except (
+            TimeoutError,
+            ValidationError,
+            json.JSONDecodeError,
+            ValueError,
+            RuntimeError,
+            OSError,
+        ) as exc:
             last_exc = exc
             latency_ms = int((time.monotonic() - t0) * 1000)
             logger.warning(
@@ -1086,8 +1177,12 @@ async def extract_case(
 
     results = await asyncio.gather(
         _extract_one_doc_async(docs["kfs"], model_id=model_id, client=active_client),
-        _extract_one_doc_async(docs["statement"], model_id=model_id, client=active_client),
-        _extract_one_doc_async(docs["screenshot"], model_id=model_id, client=active_client),
+        _extract_one_doc_async(
+            docs["statement"], model_id=model_id, client=active_client
+        ),
+        _extract_one_doc_async(
+            docs["screenshot"], model_id=model_id, client=active_client
+        ),
         return_exceptions=True,
     )
     first_err = next((r for r in results if isinstance(r, BaseException)), None)
@@ -1118,6 +1213,8 @@ async def extract_case(
         statement=stmt_res,  # type: ignore[arg-type]
         screenshot=shot_res,  # type: ignore[arg-type]
     )
-    masked_extraction = Extraction.model_validate(mask_obj(extraction.model_dump(mode="json")))
+    masked_extraction = Extraction.model_validate(
+        mask_obj(extraction.model_dump(mode="json"))
+    )
     await store.save_extraction(case_id, masked_extraction, fallback=False)
     return masked_extraction, False

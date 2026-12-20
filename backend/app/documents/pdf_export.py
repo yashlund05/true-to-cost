@@ -2,33 +2,11 @@
 
 from __future__ import annotations
 
-from io import BytesIO
 import re
-from xml.sax.saxutils import escape
+from io import BytesIO
+from xml.sax.saxutils import escape  # nosec B406 - output escaping, never XML parsing
 
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.lib.units import mm
-from reportlab.platypus import (
-    HRFlowable,
-    Paragraph,
-    SimpleDocTemplate,
-    Spacer,
-    Table,
-    TableStyle,
-)
-
-from ..schemas import Draft, EligibilityDecision, Finding, MANDATORY_DISCLAIMER
-
-NAVY = colors.HexColor("#0F2747")
-TEAL = colors.HexColor("#0D9488")
-LIGHT_BG = colors.HexColor("#F1F5F9")
-BORDER = colors.HexColor("#CBD5E1")
-TEXT_DARK = colors.HexColor("#1E293B")
-TEXT_MUTED = colors.HexColor("#475569")
-AMBER_BG = colors.HexColor("#FEF3C7")
-AMBER_BORDER = colors.HexColor("#D97706")
+from ..schemas import MANDATORY_DISCLAIMER, Draft, EligibilityDecision, Finding
 
 
 def _sanitize_for_pdf(text: str) -> str:
@@ -55,6 +33,31 @@ def export_draft_pdf(
     eligibility: EligibilityDecision | None = None,
 ) -> bytes:
     """Render an approved ``Draft`` to a clean navy/teal PDF and return bytes."""
+    # ReportLab is an optional export dependency. Import it only when PDF export
+    # is requested so health checks, analysis, and app startup remain available
+    # in minimal environments.
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import (
+        HRFlowable,
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        Table,
+        TableStyle,
+    )
+
+    navy = colors.HexColor("#0F2747")
+    teal = colors.HexColor("#0D9488")
+    light_bg = colors.HexColor("#F1F5F9")
+    border = colors.HexColor("#CBD5E1")
+    text_dark = colors.HexColor("#1E293B")
+    text_muted = colors.HexColor("#475569")
+    amber_bg = colors.HexColor("#FEF3C7")
+    amber_border = colors.HexColor("#D97706")
+
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer,
@@ -73,7 +76,7 @@ def export_draft_pdf(
         parent=styles["Heading1"],
         fontName="Helvetica-Bold",
         fontSize=15,
-        textColor=NAVY,
+        textColor=navy,
         spaceAfter=4,
     )
     subtitle_style = ParagraphStyle(
@@ -81,7 +84,7 @@ def export_draft_pdf(
         parent=styles["Normal"],
         fontName="Helvetica",
         fontSize=9,
-        textColor=TEAL,
+        textColor=teal,
         spaceAfter=8,
     )
     h2_style = ParagraphStyle(
@@ -89,7 +92,7 @@ def export_draft_pdf(
         parent=styles["Heading2"],
         fontName="Helvetica-Bold",
         fontSize=11.5,
-        textColor=NAVY,
+        textColor=navy,
         spaceBefore=10,
         spaceAfter=4,
     )
@@ -99,7 +102,7 @@ def export_draft_pdf(
         fontName="Helvetica",
         fontSize=9.5,
         leading=13.5,
-        textColor=TEXT_DARK,
+        textColor=text_dark,
         spaceAfter=4,
     )
     bullet_style = ParagraphStyle(
@@ -115,7 +118,7 @@ def export_draft_pdf(
         fontName="Helvetica",
         fontSize=8.5,
         leading=11.5,
-        textColor=TEXT_DARK,
+        textColor=text_dark,
     )
     disclaimer_style = ParagraphStyle(
         "TTC_Disclaimer",
@@ -123,14 +126,16 @@ def export_draft_pdf(
         fontName="Helvetica-Oblique",
         fontSize=8,
         leading=11,
-        textColor=TEXT_MUTED,
+        textColor=text_muted,
         spaceBefore=8,
     )
 
     story: list = []
 
     # Header bar
-    story.append(Paragraph(_sanitize_for_pdf(f"True-To-Cost — {case_title}"), title_style))
+    story.append(
+        Paragraph(_sanitize_for_pdf(f"True-To-Cost — {case_title}"), title_style)
+    )
     story.append(
         Paragraph(
             _sanitize_for_pdf(
@@ -141,14 +146,20 @@ def export_draft_pdf(
             subtitle_style,
         )
     )
-    story.append(HRFlowable(width="100%", thickness=1.5, color=TEAL, spaceAfter=8))
+    story.append(HRFlowable(width="100%", thickness=1.5, color=teal, spaceAfter=8))
 
     # Approval & Metadata summary table
     meta_rows = [
         ["Subject", _sanitize_for_pdf(draft.subject)],
-        ["Draft ID / Approval ID", _sanitize_for_pdf(f"{draft.draft_id} / {draft.approval_id}")],
+        [
+            "Draft ID / Approval ID",
+            _sanitize_for_pdf(f"{draft.draft_id} / {draft.approval_id}"),
+        ],
         ["Analysis Version", f"v{draft.analysis_version}"],
-        ["Approved Finding IDs", _sanitize_for_pdf(", ".join(draft.approved_finding_ids))],
+        [
+            "Approved Finding IDs",
+            _sanitize_for_pdf(", ".join(draft.approved_finding_ids)),
+        ],
     ]
     if lender_name:
         meta_rows.append(["Regulated Entity", _sanitize_for_pdf(lender_name)])
@@ -156,14 +167,17 @@ def export_draft_pdf(
         meta_rows.append(["Masked Account ID", _sanitize_for_pdf(masked_account_id)])
 
     meta_table = Table(
-        [[Paragraph(f"<b>{k}</b>", meta_style), Paragraph(v, meta_style)] for k, v in meta_rows],
+        [
+            [Paragraph(f"<b>{k}</b>", meta_style), Paragraph(v, meta_style)]
+            for k, v in meta_rows
+        ],
         colWidths=[48 * mm, 126 * mm],
     )
     meta_table.setStyle(
         TableStyle(
             [
-                ("BACKGROUND", (0, 0), (0, -1), LIGHT_BG),
-                ("GRID", (0, 0), (-1, -1), 0.5, BORDER),
+                ("BACKGROUND", (0, 0), (0, -1), light_bg),
+                ("GRID", (0, 0), (-1, -1), 0.5, border),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("TOPPADDING", (0, 0), (-1, -1), 4),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
@@ -185,8 +199,8 @@ def export_draft_pdf(
         warn_table.setStyle(
             TableStyle(
                 [
-                    ("BACKGROUND", (0, 0), (-1, -1), AMBER_BG),
-                    ("BOX", (0, 0), (-1, -1), 1.0, AMBER_BORDER),
+                    ("BACKGROUND", (0, 0), (-1, -1), amber_bg),
+                    ("BOX", (0, 0), (-1, -1), 1.0, amber_border),
                     ("TOPPADDING", (0, 0), (-1, -1), 6),
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
                     ("LEFTPADDING", (0, 0), (-1, -1), 8),
@@ -213,12 +227,18 @@ def export_draft_pdf(
                 ]
             ]
             for f in relevant:
-                amt = f"Rs. {f.amount_impact_inr:,.2f}" if f.amount_impact_inr is not None else "—"
+                amt = (
+                    f"Rs. {f.amount_impact_inr:,.2f}"
+                    if f.amount_impact_inr is not None
+                    else "—"
+                )
                 f_rows.append(
                     [
                         Paragraph(_sanitize_for_pdf(f.finding_id), meta_style),
                         Paragraph(_sanitize_for_pdf(f.rule_id), meta_style),
-                        Paragraph(_sanitize_for_pdf(f.consent_status.value), meta_style),
+                        Paragraph(
+                            _sanitize_for_pdf(f.consent_status.value), meta_style
+                        ),
                         Paragraph(_sanitize_for_pdf(amt), meta_style),
                         Paragraph(_sanitize_for_pdf(f.title), meta_style),
                     ]
@@ -231,11 +251,11 @@ def export_draft_pdf(
             f_table.setStyle(
                 TableStyle(
                     [
-                        ("BACKGROUND", (0, 0), (-1, 0), NAVY),
+                        ("BACKGROUND", (0, 0), (-1, 0), navy),
                         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                        ("GRID", (0, 0), (-1, -1), 0.5, BORDER),
+                        ("GRID", (0, 0), (-1, -1), 0.5, border),
                         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, LIGHT_BG]),
+                        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, light_bg]),
                         ("TOPPADDING", (0, 0), (-1, -1), 4),
                         ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
                     ]
@@ -251,7 +271,15 @@ def export_draft_pdf(
             story.append(Spacer(1, 3))
             continue
         if line == "---":
-            story.append(HRFlowable(width="100%", thickness=0.5, color=BORDER, spaceBefore=4, spaceAfter=4))
+            story.append(
+                HRFlowable(
+                    width="100%",
+                    thickness=0.5,
+                    color=border,
+                    spaceBefore=4,
+                    spaceAfter=4,
+                )
+            )
             continue
         if line.startswith("# "):
             story.append(Paragraph(_markdown_inline_to_rl(line[2:]), title_style))
@@ -260,14 +288,21 @@ def export_draft_pdf(
         elif line.startswith("> "):
             story.append(Paragraph(_markdown_inline_to_rl(line[2:]), meta_style))
         elif line.startswith("- "):
-            story.append(Paragraph(f"&bull; {_markdown_inline_to_rl(line[2:])}", bullet_style))
+            story.append(
+                Paragraph(f"&bull; {_markdown_inline_to_rl(line[2:])}", bullet_style)
+            )
         else:
             story.append(Paragraph(_markdown_inline_to_rl(line), body_style))
 
     # Mandatory disclaimer footer (always explicitly rendered)
     story.append(Spacer(1, 6))
-    story.append(HRFlowable(width="100%", thickness=0.8, color=NAVY, spaceAfter=4))
-    story.append(Paragraph(_sanitize_for_pdf(draft.disclaimer or MANDATORY_DISCLAIMER), disclaimer_style))
+    story.append(HRFlowable(width="100%", thickness=0.8, color=navy, spaceAfter=4))
+    story.append(
+        Paragraph(
+            _sanitize_for_pdf(draft.disclaimer or MANDATORY_DISCLAIMER),
+            disclaimer_style,
+        )
+    )
 
     doc.build(story)
     return buffer.getvalue()

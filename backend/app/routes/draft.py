@@ -1,8 +1,8 @@
-"""Phase 6A router for approvals, gated draft generation, and hash-chained audit.
+"""Legacy Phase 6A routes kept for isolated compatibility tests.
 
-Unmounted in ``main.py`` to avoid colliding with existing inline routes; see Final
-Report for the one-line Person 1 integration request. Tests mount this router on a
-bare FastAPI app using dependency overrides.
+The production application is defined exclusively in ``app.main`` and does not
+mount this router, preventing duplicate endpoint implementations. Tests may
+mount it on a bare FastAPI app with dependency overrides.
 """
 
 from __future__ import annotations

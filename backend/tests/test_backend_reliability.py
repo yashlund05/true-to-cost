@@ -16,9 +16,6 @@ import inspect
 from collections import Counter
 
 import pytest
-from fastapi.routing import APIRoute
-from fastapi.testclient import TestClient
-
 from app.config import AppConfig, clear_config_cache
 from app.dependencies import (
     get_store,
@@ -30,6 +27,8 @@ from app.main import create_app
 from app.schemas import ErrorEnvelope
 from app.services.case_service import CaseService
 from app.store import InMemoryCaseStore, StorageBackendError
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
 
 FROZEN_10_ENDPOINTS: set[tuple[str, str]] = {
     ("POST", "/api/cases"),
@@ -94,7 +93,9 @@ def client(isolated_app):
 
 def test_frozen_ten_endpoints_registered_without_duplicates(isolated_app):
     app, _ = isolated_app
-    api_routes = [r for r in app.routes if isinstance(r, APIRoute) and r.path.startswith("/api/")]
+    api_routes = [
+        r for r in app.routes if isinstance(r, APIRoute) and r.path.startswith("/api/")
+    ]
     counter: Counter[tuple[str, str]] = Counter()
     for route in api_routes:
         for method in route.methods or set():
@@ -115,11 +116,15 @@ def test_legacy_routers_are_not_mounted(isolated_app):
 
     for route in api_routes:
         module_name = getattr(route.endpoint, "__module__", "")
-        assert module_name != "app.routes.cases", f"Unmounted router app.routes.cases leaked: {route.path}"
-        assert module_name != "app.routes.draft", f"Unmounted router app.routes.draft leaked: {route.path}"
+        assert module_name != "app.routes.cases", (
+            f"Unmounted router app.routes.cases leaked: {route.path}"
+        )
+        assert module_name != "app.routes.draft", (
+            f"Unmounted router app.routes.draft leaked: {route.path}"
+        )
 
     paths = {r.path for r in api_routes}
-    assert "/api/cases/{case_id}/audit" not in paths
+    assert "/api/cases/{case_id}/audit" in paths
 
 
 # ------------------------------------------------------------------------------
@@ -150,7 +155,9 @@ def test_store_dependency_injection_override(isolated_app):
 
 
 @pytest.mark.parametrize("storage_mode", ["gcp", "firestore_gcs"])
-def test_invalid_gcp_config_without_bucket_fails_closed(storage_mode: str, monkeypatch: pytest.MonkeyPatch):
+def test_invalid_gcp_config_without_bucket_fails_closed(
+    storage_mode: str, monkeypatch: pytest.MonkeyPatch
+):
     cfg = AppConfig(APP_ENV="production", STORAGE_MODE=storage_mode, GCS_BUCKET="")
     with pytest.raises(StorageBackendError, match="GCS_BUCKET"):
         init_store(cfg)
@@ -162,15 +169,16 @@ def test_invalid_gcp_config_without_bucket_fails_closed(storage_mode: str, monke
     set_store_for_tests(None)
     try:
         app = create_app()
-        with pytest.raises(StorageBackendError, match="GCS_BUCKET"):
-            with TestClient(app):
-                pass
+        with pytest.raises(StorageBackendError, match="GCS_BUCKET"), TestClient(app):
+            pass
     finally:
         set_store_for_tests(None)
         clear_config_cache()
 
 
-def test_sample_endpoint_blocked_when_demo_fallback_disabled(monkeypatch: pytest.MonkeyPatch):
+def test_sample_endpoint_blocked_when_demo_fallback_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("STORAGE_MODE", "memory")
     monkeypatch.setenv("DEMO_FALLBACK_ENABLED", "false")
@@ -212,7 +220,10 @@ def test_error_envelope_403_cross_case_and_404_deleted_case(isolated_app):
         c2 = tc.post("/api/cases", json={"title": "Case 2"}).json()
 
         env_403 = _assert_error_envelope(
-            tc.get(f"/api/cases/{c2['case_id']}", headers={"X-Case-Session": c1["session_token"]}),
+            tc.get(
+                f"/api/cases/{c2['case_id']}",
+                headers={"X-Case-Session": c1["session_token"]},
+            ),
             403,
         )
         assert env_403.error.code == "FORBIDDEN"
@@ -227,7 +238,10 @@ def test_error_envelope_403_cross_case_and_404_deleted_case(isolated_app):
         _STORE_INSTANCE._cases.pop(c1["case_id"], None)  # type: ignore[attr-defined]
 
         env_deleted = _assert_error_envelope(
-            tc.get(f"/api/cases/{c1['case_id']}", headers={"X-Case-Session": c1["session_token"]}),
+            tc.get(
+                f"/api/cases/{c1['case_id']}",
+                headers={"X-Case-Session": c1["session_token"]},
+            ),
             401,
         )
         assert env_deleted.error.code == "UNAUTHORIZED"
@@ -254,12 +268,17 @@ def test_error_envelope_400_404_405_415_422(client: TestClient):
     assert env_400_an.error.code == "NO_EXTRACTION"
 
     # 404: unknown sample key
-    env_404_sample = _assert_error_envelope(client.post("/api/sample", json={"case_key": "unknown_key"}), 404)
+    env_404_sample = _assert_error_envelope(
+        client.post("/api/sample", json={"case_key": "unknown_key"}), 404
+    )
     assert env_404_sample.error.code == "UNKNOWN_SAMPLE_KEY"
 
     # 404: unknown draft download
     env_404_draft = _assert_error_envelope(
-        client.get(f"/api/cases/{case_id}/drafts/draft_missing/download?format=pdf", headers=headers),
+        client.get(
+            f"/api/cases/{case_id}/drafts/draft_missing/download?format=pdf",
+            headers=headers,
+        ),
         404,
     )
     assert env_404_draft.error.code == "DRAFT_NOT_FOUND"
@@ -285,7 +304,9 @@ def test_error_envelope_400_404_405_415_422(client: TestClient):
 
     # 422: schema validation failure
     env_422_schema = _assert_error_envelope(
-        client.post(f"/api/cases/{case_id}/approvals", headers=headers, json={"bad_field": 123}),
+        client.post(
+            f"/api/cases/{case_id}/approvals", headers=headers, json={"bad_field": 123}
+        ),
         422,
     )
     assert env_422_schema.error.code == "VALIDATION_ERROR"
@@ -326,10 +347,14 @@ def test_async_sync_endpoint_and_service_signatures(isolated_app):
     for name, method in inspect.getmembers(CaseService, predicate=inspect.isfunction):
         if name.startswith("_"):
             continue
-        assert not inspect.iscoroutinefunction(method), f"CaseService.{name} should remain sync"
+        assert not inspect.iscoroutinefunction(method), (
+            f"CaseService.{name} should remain sync"
+        )
 
 
-def test_sample_case_approval_gate_draft_download_and_revoke_lifecycle(client: TestClient):
+def test_sample_case_approval_gate_draft_download_and_revoke_lifecycle(
+    client: TestClient,
+):
     sample = client.post("/api/sample", json={"case_key": "case_a"})
     assert sample.status_code == 201
     case_id = sample.json()["case_id"]
@@ -370,7 +395,9 @@ def test_sample_case_approval_gate_draft_download_and_revoke_lifecycle(client: T
     assert drafted.status_code == 201
     draft_id = drafted.json()["draft"]["draft_id"]
 
-    pdf_resp = client.get(f"/api/cases/{case_id}/drafts/{draft_id}/download?format=pdf", headers=headers)
+    pdf_resp = client.get(
+        f"/api/cases/{case_id}/drafts/{draft_id}/download?format=pdf", headers=headers
+    )
     assert pdf_resp.status_code == 200
     assert pdf_resp.headers["content-type"] == "application/pdf"
     assert pdf_resp.content.startswith(b"%PDF")

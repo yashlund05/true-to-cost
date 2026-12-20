@@ -7,8 +7,7 @@ import math
 from pathlib import Path
 
 import pytest
-
-from backend.app.engine.apr import (
+from app.engine.apr import (
     APR_CONVENTION,
     DEFAULT_TOLERANCE,
     calculate_apr,
@@ -17,7 +16,7 @@ from backend.app.engine.apr import (
     npv,
     npv_derivative,
 )
-from backend.app.engine.cashflows import (
+from app.engine.cashflows import (
     build_cash_flows,
     calculate_net_disbursed_amount,
     calculate_reducing_balance_emi,
@@ -107,9 +106,15 @@ class TestFourBenchmarkScenarios:
                 rbi["upfront_fees_third_party_inr"],
             ],
         )
-        assert rbi_exact.monthly_irr == pytest.approx(rbi["unrounded_monthly_irr"], abs=1e-8)
-        assert rbi_exact.apr_effective_pct == pytest.approx(rbi["unrounded_apr_effective_pct"], abs=1e-4)
-        assert rbi_exact.apr_nominal_pct == pytest.approx(rbi["unrounded_apr_nominal_pct"], abs=1e-4)
+        assert rbi_exact.monthly_irr == pytest.approx(
+            rbi["unrounded_monthly_irr"], abs=1e-8
+        )
+        assert rbi_exact.apr_effective_pct == pytest.approx(
+            rbi["unrounded_apr_effective_pct"], abs=1e-4
+        )
+        assert rbi_exact.apr_nominal_pct == pytest.approx(
+            rbi["unrounded_apr_nominal_pct"], abs=1e-4
+        )
 
         rbi_rounded = calculate_disclosed_fee_apr(
             principal_inr=rbi["principal_inr"],
@@ -120,49 +125,92 @@ class TestFourBenchmarkScenarios:
                 rbi["upfront_fees_third_party_inr"],
             ],
         )
-        assert rbi_rounded.monthly_irr == pytest.approx(rbi["rounded_epi_monthly_irr"], abs=1e-10)
-        assert rbi_rounded.apr_effective_pct == pytest.approx(rbi["rounded_epi_apr_effective_pct"], abs=1e-5)
-        assert rbi_rounded.apr_nominal_pct == pytest.approx(rbi["rounded_epi_apr_nominal_pct"], abs=1e-5)
+        assert rbi_rounded.monthly_irr == pytest.approx(
+            rbi["rounded_epi_monthly_irr"], abs=1e-10
+        )
+        assert rbi_rounded.apr_effective_pct == pytest.approx(
+            rbi["rounded_epi_apr_effective_pct"], abs=1e-5
+        )
+        assert rbi_rounded.apr_nominal_pct == pytest.approx(
+            rbi["rounded_epi_apr_nominal_pct"], abs=1e-5
+        )
 
         # Verify Case A from golden.json
         apr_data = golden["apr_computation"]
         disclosed = calculate_apr(apr_data["disclosed_cash_flows"])
         actual = calculate_apr(apr_data["actual_cash_flows"])
 
-        assert disclosed.monthly_irr == pytest.approx(apr_data["disclosed_monthly_irr"], abs=1e-10)
-        assert disclosed.apr_effective_pct == pytest.approx(apr_data["disclosed_apr_effective_pct"], abs=1e-5)
-        assert disclosed.apr_nominal_pct == pytest.approx(apr_data["disclosed_apr_nominal_pct"], abs=1e-5)
-        assert round(disclosed.apr_effective_pct, 2) == apr_data["disclosed_apr_effective_display_pct"]
-        assert round(disclosed.apr_nominal_pct, 2) == apr_data["disclosed_apr_nominal_display_pct"]
-
-        assert actual.monthly_irr == pytest.approx(apr_data["calculated_monthly_irr"], abs=1e-10)
-        assert actual.apr_effective_pct == pytest.approx(apr_data["calculated_apr_effective_pct"], abs=1e-5)
-        assert actual.apr_nominal_pct == pytest.approx(apr_data["calculated_apr_nominal_pct"], abs=1e-5)
-        assert round(actual.apr_effective_pct, 2) == apr_data["calculated_apr_effective_display_pct"]
-        assert round(actual.apr_nominal_pct, 2) == apr_data["calculated_apr_nominal_display_pct"]
-
-        assert (actual.apr_effective_pct - disclosed.apr_effective_pct) == pytest.approx(
-            apr_data["apr_effective_gap_pp"], abs=1e-5
+        assert disclosed.monthly_irr == pytest.approx(
+            apr_data["disclosed_monthly_irr"], abs=1e-10
         )
+        assert disclosed.apr_effective_pct == pytest.approx(
+            apr_data["disclosed_apr_effective_pct"], abs=1e-5
+        )
+        assert disclosed.apr_nominal_pct == pytest.approx(
+            apr_data["disclosed_apr_nominal_pct"], abs=1e-5
+        )
+        assert (
+            round(disclosed.apr_effective_pct, 2)
+            == apr_data["disclosed_apr_effective_display_pct"]
+        )
+        assert (
+            round(disclosed.apr_nominal_pct, 2)
+            == apr_data["disclosed_apr_nominal_display_pct"]
+        )
+
+        assert actual.monthly_irr == pytest.approx(
+            apr_data["calculated_monthly_irr"], abs=1e-10
+        )
+        assert actual.apr_effective_pct == pytest.approx(
+            apr_data["calculated_apr_effective_pct"], abs=1e-5
+        )
+        assert actual.apr_nominal_pct == pytest.approx(
+            apr_data["calculated_apr_nominal_pct"], abs=1e-5
+        )
+        assert (
+            round(actual.apr_effective_pct, 2)
+            == apr_data["calculated_apr_effective_display_pct"]
+        )
+        assert (
+            round(actual.apr_nominal_pct, 2)
+            == apr_data["calculated_apr_nominal_display_pct"]
+        )
+
+        assert (
+            actual.apr_effective_pct - disclosed.apr_effective_pct
+        ) == pytest.approx(apr_data["apr_effective_gap_pp"], abs=1e-5)
         assert (actual.apr_nominal_pct - disclosed.apr_nominal_pct) == pytest.approx(
             apr_data["apr_nominal_gap_pp"], abs=1e-5
         )
 
         # Verify undisclosed debit sum matches Case A gap in net proceeds
-        debits = [item["amount_inr"] for item in golden["extracted"]["statement"]["undisclosed_debits"]]
-        assert sum(debits) == golden["extracted"]["statement"]["total_undisclosed_charges_inr"] == 26720.0
+        debits = [
+            item["amount_inr"]
+            for item in golden["extracted"]["statement"]["undisclosed_debits"]
+        ]
+        assert (
+            sum(debits)
+            == golden["extracted"]["statement"]["total_undisclosed_charges_inr"]
+            == 26720.0
+        )
         kfs = golden["extracted"]["kfs"]
         net_actual = calculate_net_disbursed_amount(
             kfs["principal_inr"],
             [kfs["disclosed_processing_fee_inr"]],
             undisclosed_debits=debits,
         )
-        assert net_actual == golden["extracted"]["statement"]["effective_net_proceeds_inr"] == 467280.0
+        assert (
+            net_actual
+            == golden["extracted"]["statement"]["effective_net_proceeds_inr"]
+            == 467280.0
+        )
 
 
 class TestEdgeCasesAndValidation:
     def test_zero_interest_loan_no_fees(self) -> None:
-        result = calculate_disclosed_fee_apr(principal_inr=12000, emi_inr=1000, tenure_months=12)
+        result = calculate_disclosed_fee_apr(
+            principal_inr=12000, emi_inr=1000, tenure_months=12
+        )
         assert result.converged is True
         assert result.monthly_irr == pytest.approx(0.0, abs=1e-12)
         assert result.apr_effective_pct == pytest.approx(0.0, abs=1e-10)
@@ -232,11 +280,15 @@ class TestEdgeCasesAndValidation:
 
     def test_ultra_low_positive_rate(self) -> None:
         pmt = calculate_reducing_balance_emi(100000, 0.01, 12)
-        result = calculate_disclosed_fee_apr(principal_inr=100000, emi_inr=pmt, tenure_months=12)
+        result = calculate_disclosed_fee_apr(
+            principal_inr=100000, emi_inr=pmt, tenure_months=12
+        )
         assert result.converged is True
         assert result.monthly_irr > 0.0
         assert result.apr_nominal_pct == pytest.approx(0.01, abs=1e-6)
-        assert result.apr_effective_pct == pytest.approx(((1.0 + 0.0001 / 12.0) ** 12 - 1.0) * 100.0, abs=1e-6)
+        assert result.apr_effective_pct == pytest.approx(
+            ((1.0 + 0.0001 / 12.0) ** 12 - 1.0) * 100.0, abs=1e-6
+        )
         assert abs(npv(result.monthly_irr, result.cash_flows)) <= 1e-9
 
     def test_very_high_rate_short_loan(self) -> None:
@@ -245,7 +297,9 @@ class TestEdgeCasesAndValidation:
         assert result.converged is True
         assert result.monthly_irr == pytest.approx(1.5, abs=1e-10)
         assert result.apr_nominal_pct == pytest.approx(1800.0, abs=1e-6)
-        assert result.apr_effective_pct == pytest.approx(((1.0 + 1.5) ** 12 - 1.0) * 100.0, rel=1e-9)
+        assert result.apr_effective_pct == pytest.approx(
+            ((1.0 + 1.5) ** 12 - 1.0) * 100.0, rel=1e-9
+        )
         assert abs(npv(result.monthly_irr, result.cash_flows)) <= 1e-9
 
     @pytest.mark.parametrize("tenure_months", [240, 360])
@@ -273,7 +327,9 @@ class TestEdgeCasesAndValidation:
         with pytest.raises(ValueError, match="multiple sign changes"):
             calculate_apr(flows)
 
-    @pytest.mark.parametrize("bad_rate", [math.nan, math.inf, -math.inf, True, False, "0.1", -1.0, -1.5])
+    @pytest.mark.parametrize(
+        "bad_rate", [math.nan, math.inf, -math.inf, True, False, "0.1", -1.0, -1.5]
+    )
     def test_npv_and_derivative_reject_bad_rates(self, bad_rate: object) -> None:
         flows = [1000, -600, -600]
         with pytest.raises(ValueError):
@@ -288,7 +344,9 @@ class TestEdgeCasesAndValidation:
         assert val == -math.inf
         assert deriv == math.inf
 
-    @pytest.mark.parametrize("bad_tol", [math.nan, math.inf, -math.inf, True, False, 0.0, -1e-10])
+    @pytest.mark.parametrize(
+        "bad_tol", [math.nan, math.inf, -math.inf, True, False, 0.0, -1e-10]
+    )
     def test_invalid_tolerance_rejected(self, bad_tol: object) -> None:
         with pytest.raises(ValueError):
             calculate_monthly_irr([1000, -600, -600], tolerance=bad_tol)  # type: ignore[arg-type]

@@ -24,6 +24,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
+from pydantic import ValidationError
+
 from app.config import AppConfig, get_config
 from app.schemas import (
     AuditEvent,
@@ -202,7 +204,9 @@ class InMemoryCaseStore(CaseStore):
         with self._lock:
             case = self._cases.get(case_id)
             if case is None:
-                raise StorageBackendError(f"Cannot append audit event; unknown case: {case_id}")
+                raise StorageBackendError(
+                    f"Cannot append audit event; unknown case: {case_id}"
+                )
             copied = event.model_copy(deep=True)
             case.audit_events.append(copied)
             case.updated_at = utc_now_iso()
@@ -236,12 +240,16 @@ class LocalJsonCaseStore(CaseStore):
                 os.unlink(tmp_name)
             except OSError:
                 pass
-            raise StorageBackendError(f"Failed to persist local JSON state: {exc}") from exc
+            raise StorageBackendError(
+                f"Failed to persist local JSON state: {exc}"
+            ) from exc
 
     def create_case(self, case: CaseRecord) -> CaseRecord:
         with self._lock:
             copied = case.model_copy(deep=True)
-            self._write_json_atomic(self._case_path(copied.case_id), copied.model_dump(mode="json"))
+            self._write_json_atomic(
+                self._case_path(copied.case_id), copied.model_dump(mode="json")
+            )
             return copied
 
     def get_case(self, case_id: str) -> CaseRecord | None:
@@ -253,7 +261,9 @@ class LocalJsonCaseStore(CaseStore):
                 data = json.loads(path.read_text(encoding="utf-8"))
                 return CaseRecord.model_validate(data)
             except Exception as exc:
-                raise StorageBackendError(f"Failed to read case {case_id}: {exc}") from exc
+                raise StorageBackendError(
+                    f"Failed to read case {case_id}: {exc}"
+                ) from exc
 
     def save_case(self, case: CaseRecord) -> CaseRecord:
         with self._lock:
@@ -286,7 +296,12 @@ class LocalJsonCaseStore(CaseStore):
         content_type: str,
     ) -> str:
         safe_name = _safe_segment(Path(filename).name)
-        rel = Path("blobs") / _safe_segment(case_id) / _safe_segment(document_id) / safe_name
+        rel = (
+            Path("blobs")
+            / _safe_segment(case_id)
+            / _safe_segment(document_id)
+            / safe_name
+        )
         full = self._base_dir / rel
         full.parent.mkdir(parents=True, exist_ok=True)
         full.write_bytes(data)
@@ -315,7 +330,7 @@ class LocalJsonCaseStore(CaseStore):
                     for sess in data.get("sessions", []):
                         if sess.get("token_hash") == token_hash:
                             return CaseSession.model_validate(sess)
-                except Exception:
+                except (OSError, json.JSONDecodeError, ValidationError):
                     continue
             return None
 
@@ -335,7 +350,9 @@ class LocalJsonCaseStore(CaseStore):
         with self._lock:
             case = self.get_case(case_id)
             if case is None:
-                raise StorageBackendError(f"Cannot append audit event; unknown case: {case_id}")
+                raise StorageBackendError(
+                    f"Cannot append audit event; unknown case: {case_id}"
+                )
             copied = event.model_copy(deep=True)
             case.audit_events.append(copied)
             self.save_case(case)
@@ -361,7 +378,9 @@ class FirestoreGcsCaseStore(CaseStore):
         storage_client: Any | None = None,
     ) -> None:
         if not gcs_bucket.strip():
-            raise StorageBackendError("GCS_BUCKET must be configured when STORAGE_MODE=gcp")
+            raise StorageBackendError(
+                "GCS_BUCKET must be configured when STORAGE_MODE=gcp"
+            )
         if firestore_client is None or storage_client is None:
             try:
                 from google.cloud import (
@@ -391,7 +410,9 @@ class FirestoreGcsCaseStore(CaseStore):
         except StorageBackendError:
             raise
         except Exception as exc:
-            raise StorageBackendError(f"Failed to initialize GCP clients: {exc}") from exc
+            raise StorageBackendError(
+                f"Failed to initialize GCP clients: {exc}"
+            ) from exc
 
     def _doc_ref(self, case_id: str) -> Any:
         return self._db.collection("cases").document(case_id)
@@ -563,7 +584,9 @@ class FirestoreGcsCaseStore(CaseStore):
         except StorageBackendError:
             raise
         except Exception as exc:
-            raise StorageBackendError(f"Firestore session lookup failed: {exc}") from exc
+            raise StorageBackendError(
+                f"Firestore session lookup failed: {exc}"
+            ) from exc
 
     def revoke_session(self, case_id: str, token_hash: str) -> bool:
         try:
@@ -577,19 +600,25 @@ class FirestoreGcsCaseStore(CaseStore):
                     return True
             return False
         except Exception as exc:
-            raise StorageBackendError(f"Firestore revoke_session failed: {exc}") from exc
+            raise StorageBackendError(
+                f"Firestore revoke_session failed: {exc}"
+            ) from exc
 
     def append_audit_event(self, case_id: str, event: AuditEvent) -> AuditEvent:
         try:
             case = self.get_case(case_id)
             if case is None:
-                raise StorageBackendError(f"Cannot append audit event; unknown case: {case_id}")
+                raise StorageBackendError(
+                    f"Cannot append audit event; unknown case: {case_id}"
+                )
             copied = event.model_copy(deep=True)
             case.audit_events.append(copied)
             self.save_case(case)
             return copied
         except Exception as exc:
-            raise StorageBackendError(f"Firestore append_audit_event failed: {exc}") from exc
+            raise StorageBackendError(
+                f"Firestore append_audit_event failed: {exc}"
+            ) from exc
 
 
 def create_store(config: AppConfig) -> CaseStore:
@@ -672,7 +701,9 @@ class MemoryStore:
     """
 
     def __init__(self, backend: CaseStore | None = None) -> None:
-        self._backend: CaseStore = backend if backend is not None else InMemoryCaseStore()
+        self._backend: CaseStore = (
+            backend if backend is not None else InMemoryCaseStore()
+        )
         self._lock = asyncio.Lock()
         self._sample_flags: dict[str, bool] = {}
 
@@ -801,10 +832,18 @@ class MemoryStore:
             record = self._backend.get_case(case_id)
             if record is None:
                 raise KeyError(f"Unknown case: {case_id}")
-            next_version = (record.latest_extraction.extraction_version + 1) if record.latest_extraction else 1
-            copied = extraction.model_copy(update={"extraction_version": next_version}, deep=True)
+            next_version = (
+                (record.latest_extraction.extraction_version + 1)
+                if record.latest_extraction
+                else 1
+            )
+            copied = extraction.model_copy(
+                update={"extraction_version": next_version}, deep=True
+            )
             record.extractions.append(copied)
-            record.mode = ExecutionMode.demo_fallback if fallback else ExecutionMode.live
+            record.mode = (
+                ExecutionMode.demo_fallback if fallback else ExecutionMode.live
+            )
             record.status = CaseStatus.EXTRACTED
             saved = self._backend.save_case(record)
             return self._to_stored_case(saved)
@@ -842,7 +881,11 @@ def get_store() -> AsyncCaseStore:
     store_env = os.getenv("STORE", "").strip().lower()
     cfg = get_config()
     selected = store_env or cfg.storage_mode.lower()
-    canonical = "firestore_gcs" if selected in {"firestore", "gcp", "firestore_gcs"} else selected
+    canonical = (
+        "firestore_gcs"
+        if selected in {"firestore", "gcp", "firestore_gcs"}
+        else selected
+    )
 
     if canonical not in {"memory", "local", "firestore_gcs"}:
         raise ValueError(f"Unsupported storage mode: {selected!r}")

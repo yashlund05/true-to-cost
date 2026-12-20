@@ -4,19 +4,16 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-
-from backend.app.approvals import record_approval
-from backend.app.audit import AuditLogger
-from backend.app.config import AppConfig
-from backend.app.routes.draft import (
+from app.approvals import record_approval
+from app.audit import AuditLogger
+from app.config import AppConfig
+from app.routes.draft import (
     get_audit_logger_dep,
     get_draft_config,
     get_sync_store,
     router,
 )
-from backend.app.schemas import (
+from app.schemas import (
     KFS,
     Analysis,
     CaseRecord,
@@ -30,7 +27,9 @@ from backend.app.schemas import (
     FindingSeverity,
     Statement,
 )
-from backend.app.store import InMemoryCaseStore
+from app.store import InMemoryCaseStore
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 
 def _build_app(store: InMemoryCaseStore, audit: AuditLogger) -> TestClient:
@@ -43,7 +42,12 @@ def _build_app(store: InMemoryCaseStore, audit: AuditLogger) -> TestClient:
     return TestClient(app)
 
 
-def _seed_case(store: InMemoryCaseStore, case_id: str = "case_gate_01", *, with_analysis: bool = True) -> None:
+def _seed_case(
+    store: InMemoryCaseStore,
+    case_id: str = "case_gate_01",
+    *,
+    with_analysis: bool = True,
+) -> None:
     extraction = Extraction(
         kfs=KFS(
             lender_name="Meridian FinServe Ltd.",
@@ -193,12 +197,27 @@ def test_no_analysis_409_unknown_case_404_unknown_finding_422() -> None:
     client = _build_app(store, audit)
 
     assert client.post("/api/cases/missing/draft").status_code == 404
-    assert client.post("/api/cases/missing/approvals", json={"finding_id": "x", "decision": "approve"}).status_code == 404
+    assert (
+        client.post(
+            "/api/cases/missing/approvals",
+            json={"finding_id": "x", "decision": "approve"},
+        ).status_code
+        == 404
+    )
     assert client.post("/api/cases/case_no_ana/draft").status_code == 409
-    assert client.post("/api/cases/case_no_ana/approvals", json={"finding_id": "x", "decision": "approve"}).status_code == 409
+    assert (
+        client.post(
+            "/api/cases/case_no_ana/approvals",
+            json={"finding_id": "x", "decision": "approve"},
+        ).status_code
+        == 409
+    )
 
     _seed_case(store, "case_ok", with_analysis=True)
-    bad = client.post("/api/cases/case_ok/approvals", json={"finding_id": "fnd_NOPE", "decision": "approve"})
+    bad = client.post(
+        "/api/cases/case_ok/approvals",
+        json={"finding_id": "fnd_NOPE", "decision": "approve"},
+    )
     assert bad.status_code == 422
 
 
@@ -251,7 +270,10 @@ def test_approved_route_returns_200_draft_payload() -> None:
     body = resp.json()
     assert body["drafted_by"] == "template"
     assert body["claimed_amount"] == "4000.00"
-    assert "Prepared with True-To-Cost. Not legal advice. No refund is promised." in body["bank_letter"]
+    assert (
+        "Prepared with True-To-Cost. Not legal advice. No refund is promised."
+        in body["bank_letter"]
+    )
     assert "2027-01-18" in body["rbi_draft"]  # 2026-12-19 + 30 days
 
 
@@ -308,7 +330,10 @@ def test_invalid_borrower_input_returns_422_and_valid_details_fill() -> None:
     assert "aarav@example.invalid or +91-98765-00001." in body["bank_letter"]
     assert "aarav@example.invalid | +91-98765-00001" not in body["bank_letter"]
     assert "to be verified" not in body["bank_letter"].lower()
-    assert "verify_legal_reference: confirm RBI KFS wording before sending" in body["notes"]
+    assert (
+        "verify_legal_reference: confirm RBI KFS wording before sending"
+        in body["notes"]
+    )
     assert "[BORROWER_NAME]" not in body["placeholders"]
     assert "[BORROWER_ADDRESS]" not in body["placeholders"]
     assert "[BORROWER_CONTACT]" not in body["placeholders"]

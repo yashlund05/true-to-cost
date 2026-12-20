@@ -24,7 +24,7 @@ deterministic Python code. Gemini NEVER decides eligibility or overrides dates.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 from .engine.dates import parse_iso_date
 from .schemas import (
@@ -49,7 +49,9 @@ def _safe_parse_iso(value: str | None) -> date | None:
         return None
 
 
-def _base_dates(eval_date: date, effective_wait_days: int) -> dict[str, str | int | None]:
+def _base_dates(
+    eval_date: date, effective_wait_days: int
+) -> dict[str, str | int | None]:
     return {
         "evaluation_date": eval_date.isoformat(),
         "initial_grievance_date": None,
@@ -72,11 +74,13 @@ def evaluate_eligibility(
     raw_eval = evaluation_date or context.evaluation_date
     eval_date = _safe_parse_iso(raw_eval) if isinstance(raw_eval, str) else raw_eval
     if eval_date is None:
-        eval_date = datetime.now(timezone.utc).date()
+        eval_date = datetime.now(UTC).date()
 
     # Effective waiting period is NEVER hardcoded to flat 30 days when a longer
     # RBI, NPCI, or card-network guideline timeline applies.
-    effective_wait_days = max(DEFAULT_WAIT_DAYS, context.applicable_wait_days or DEFAULT_WAIT_DAYS)
+    effective_wait_days = max(
+        DEFAULT_WAIT_DAYS, context.applicable_wait_days or DEFAULT_WAIT_DAYS
+    )
     relevant_dates = _base_dates(eval_date, effective_wait_days)
 
     initial_dt = _safe_parse_iso(context.initial_grievance_date)
@@ -155,7 +159,9 @@ def evaluate_eligibility(
                 "Complaint is not addressed directly to the RBI Ombudsman (for example, "
                 "merely marked in CC/endorsement)."
             ),
-            supporting_evidence=["grievance_context.addressed_directly_to_ombudsman=false"],
+            supporting_evidence=[
+                "grievance_context.addressed_directly_to_ombudsman=false"
+            ],
             relevant_dates=relevant_dates,
             rule_applied="RBIOS_2026_R04_NOT_DIRECT",
         )
@@ -215,7 +221,11 @@ def evaluate_eligibility(
 
     # Compute deterministic RB-IOS, 2026 date arithmetic
     wait_expiry_dt = initial_dt + timedelta(days=effective_wait_days)
-    anchor_dt = max(wait_expiry_dt, last_comm_dt) if last_comm_dt is not None else wait_expiry_dt
+    anchor_dt = (
+        max(wait_expiry_dt, last_comm_dt)
+        if last_comm_dt is not None
+        else wait_expiry_dt
+    )
     filing_deadline_dt = anchor_dt + timedelta(days=FILING_WINDOW_DAYS)
 
     wait_period_elapsed = eval_date > wait_expiry_dt
@@ -229,7 +239,9 @@ def evaluate_eligibility(
             "initial_grievance_date": initial_dt.isoformat(),
             "applicable_wait_days": effective_wait_days,
             "wait_expiry_date": wait_expiry_dt.isoformat(),
-            "re_last_communication_date": last_comm_dt.isoformat() if last_comm_dt else None,
+            "re_last_communication_date": last_comm_dt.isoformat()
+            if last_comm_dt
+            else None,
             "anchor_date_90d": anchor_dt.isoformat(),
             "filing_deadline_date": filing_deadline_dt.isoformat(),
             "days_until_wait_expiry": days_until_wait_expiry,
@@ -255,7 +267,7 @@ def evaluate_eligibility(
         )
 
     evidence = [
-        f"grievance_context.approached_re_first=true",
+        "grievance_context.approached_re_first=true",
         f"grievance_context.initial_grievance_date={initial_dt.isoformat()}",
         f"grievance_context.applicable_timeline_source={context.applicable_timeline_source.value}",
         f"grievance_context.applicable_wait_days={effective_wait_days}",

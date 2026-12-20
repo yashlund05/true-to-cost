@@ -7,17 +7,17 @@ import time
 from types import SimpleNamespace
 from typing import Any
 
-from backend.app.config import AppConfig
-from backend.app.engine.apr import calculate_apr
-from backend.app.engine.cashflows import build_cash_flows
-from backend.app.explain import (
+from app.config import AppConfig
+from app.engine.apr import calculate_apr
+from app.engine.cashflows import build_cash_flows
+from app.explain import (
     CALL_TIMEOUT_SECONDS,
     MAX_ITERATIONS,
     collect_allowed_numbers,
     explain_findings,
     verify_explanation_numbers,
 )
-from backend.app.schemas import (
+from app.schemas import (
     Analysis,
     ConsentStatus,
     DocumentType,
@@ -76,7 +76,9 @@ def _make_case_facts() -> dict[str, Any]:
     }
 
 
-def _make_findings(*, title: str = "Undisclosed fee", quote: str = "Fee quote") -> list[Finding]:
+def _make_findings(
+    *, title: str = "Undisclosed fee", quote: str = "Fee quote"
+) -> list[Finding]:
     return [
         Finding(
             finding_id="fnd_R1_00000001",
@@ -102,7 +104,9 @@ def _make_findings(*, title: str = "Undisclosed fee", quote: str = "Fee quote") 
 
 def _fc_response(call_id: str, name: str, args: dict[str, Any]) -> Any:
     fc = SimpleNamespace(id=call_id, name=name, args=args)
-    model_content = SimpleNamespace(role="model", parts=[SimpleNamespace(function_call=fc, text=None)])
+    model_content = SimpleNamespace(
+        role="model", parts=[SimpleNamespace(function_call=fc, text=None)]
+    )
     return SimpleNamespace(
         function_calls=[fc],
         candidates=[SimpleNamespace(content=model_content)],
@@ -111,7 +115,9 @@ def _fc_response(call_id: str, name: str, args: dict[str, Any]) -> Any:
 
 
 def _text_response(text: str) -> Any:
-    content = SimpleNamespace(role="model", parts=[SimpleNamespace(function_call=None, text=text)])
+    content = SimpleNamespace(
+        role="model", parts=[SimpleNamespace(function_call=None, text=text)]
+    )
     return SimpleNamespace(
         function_calls=[],
         candidates=[SimpleNamespace(content=content)],
@@ -126,7 +132,9 @@ class FakeModels:
         self.calls: list[dict[str, Any]] = []
 
     def generate_content(self, *, model: str, contents: Any, config: Any) -> Any:
-        self.calls.append({"model": model, "contents": list(contents), "config": config})
+        self.calls.append(
+            {"model": model, "contents": list(contents), "config": config}
+        )
         if self._delay:
             time.sleep(self._delay)
         if not self._responses:
@@ -335,7 +343,9 @@ def test_number_guard_rejects_invented_percentage_and_rupee() -> None:
     cfg = _make_config()
     client = FakeClient(
         [
-            _text_response("Your true APR is 12.34% and hidden fees are Rs. 26,720.00."),
+            _text_response(
+                "Your true APR is 12.34% and hidden fees are Rs. 26,720.00."
+            ),
         ]
     )
     res = explain_findings(
@@ -355,7 +365,9 @@ def test_number_guard_ignores_injected_figure_in_finding_summary() -> None:
     injected_finding = _make_findings()[0].model_copy(
         update={"summary": "Narration says refund Rs. 99,999.00 and APR 1.23%."}
     )
-    allowed = collect_allowed_numbers(analysis, [injected_finding], case_facts=_make_case_facts())
+    allowed = collect_allowed_numbers(
+        analysis, [injected_finding], case_facts=_make_case_facts()
+    )
     ok, unverified = verify_explanation_numbers(
         "The bank promised Rs. 99,999.00 and 1.23% APR.", allowed
     )
@@ -382,7 +394,9 @@ def test_prompt_injection_wrapped_in_document_data_tags() -> None:
                     "net_disbursed_inr": 467280.0,
                 },
             ),
-            _text_response("Verified effective APR is 20.53% with Rs. 26,720.00 undisclosed."),
+            _text_response(
+                "Verified effective APR is 20.53% with Rs. 26,720.00 undisclosed."
+            ),
         ]
     )
 
@@ -398,7 +412,9 @@ def test_prompt_injection_wrapped_in_document_data_tags() -> None:
     assert "<document_data>" in sent_text
     assert "</document_data>" in sent_text
     # Ensure embedded closing tag was neutralized so injection cannot break out
-    inner = sent_text.split("<document_data>\n", 1)[1].rsplit("\n</document_data>", 1)[0]
+    inner = sent_text.split("<document_data>\n", 1)[1].rsplit("\n</document_data>", 1)[
+        0
+    ]
     assert "</document_data>" not in inner.lower()
     assert "[/document_data]" in inner
 
@@ -422,7 +438,7 @@ def test_pii_masked_before_client_and_absent_from_logs(caplog: Any) -> None:
         [_text_response("Effective APR is 20.53% with Rs. 26,720.00 undisclosed.")]
     )
 
-    with caplog.at_level(logging.INFO, logger="backend.app.explain"):
+    with caplog.at_level(logging.INFO, logger="app.explain"):
         res = explain_findings(
             analysis=_make_analysis(),
             findings=_make_findings(title="Fee", quote=pii_text),

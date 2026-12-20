@@ -3,6 +3,7 @@ import type {
   ApiErrorEnvelope,
   ApprovalRequestPayload,
   ApprovalResponse,
+  AuditResponse,
   CaseDetailResponse,
   CreateCaseResponse,
   DocumentType,
@@ -128,7 +129,11 @@ async function parseErrorResponse(res: Response): Promise<ApiError> {
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
-async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function requestJson<T>(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<T> {
   const isFormData = init.body instanceof FormData;
   const headers = buildHeaders(
     isFormData ? undefined : { 'Content-Type': 'application/json' },
@@ -144,7 +149,7 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
       externalSignal.addEventListener('abort', onExternalAbort, { once: true });
     }
   }
-  const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
 
   let response: Response;
   try {
@@ -217,6 +222,12 @@ export const api = {
     });
   },
 
+  getCaseAudit(caseId: string): Promise<AuditResponse> {
+    return requestJson<AuditResponse>(`/api/cases/${encodeURIComponent(caseId)}/audit`, {
+      method: 'GET',
+    });
+  },
+
   uploadDocuments(
     caseId: string,
     items: Array<{ docType: DocumentType; file: File }>,
@@ -232,6 +243,7 @@ export const api = {
         method: 'POST',
         body: form,
       },
+      60_000,
     );
   },
 
@@ -242,6 +254,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ force_reextract: forceReextract }),
       },
+      120_000,
     );
   },
 
@@ -265,6 +278,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ include_ai_summary: includeAiSummary }),
       },
+      120_000,
     );
   },
 
@@ -288,6 +302,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       },
+      120_000,
     );
   },
 };

@@ -11,11 +11,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from backend.app.analysis import run_analysis_full
-from backend.app.approvals import record_approval
-from backend.app.audit import AuditLogger
-from backend.app.config import AppConfig
-from backend.app.draft import (
+from app.analysis import run_analysis_full
+from app.approvals import record_approval
+from app.audit import AuditLogger
+from app.config import AppConfig
+from app.draft import (
     LEGAL_REFS,
     PHASE6_MANDATORY_FOOTER,
     VERIFY_LEGAL_REF_NOTE,
@@ -23,8 +23,8 @@ from backend.app.draft import (
     clean_charge_label,
     draft_letters,
 )
-from backend.app.engine.dates import parse_iso_date
-from backend.app.schemas import (
+from app.engine.dates import parse_iso_date
+from app.schemas import (
     KFS,
     CaseRecord,
     ConsentStatus,
@@ -39,7 +39,7 @@ from backend.app.schemas import (
     Statement,
     StatementTransaction,
 )
-from backend.app.store import InMemoryCaseStore
+from app.store import InMemoryCaseStore
 
 GOLDEN_PATH = Path(__file__).resolve().parents[2] / "data" / "synthetic" / "golden.json"
 
@@ -58,7 +58,11 @@ def _seed_golden_case(
 
     txs = []
     for idx, chg in enumerate(stmt_raw["undisclosed_debits"]):
-        desc = custom_fee_description if (idx == 0 and custom_fee_description) else chg["description"]
+        desc = (
+            custom_fee_description
+            if (idx == 0 and custom_fee_description)
+            else chg["description"]
+        )
         quote = (
             "Acct 123456789012 PAN ABCDE1234F Mobile 9876543210 Aadhaar 1234 5678 9012"
             if (idx == 0 and pii_in_quote)
@@ -94,7 +98,10 @@ def _seed_golden_case(
             emi_amount_inr=kfs_raw["emi_inr"],
             first_emi_date=kfs_raw["first_emi_date"],
             upfront_fees=[
-                FeeItem(label="Processing Fee", amount_inr=kfs_raw["disclosed_processing_fee_inr"])
+                FeeItem(
+                    label="Processing Fee",
+                    amount_inr=kfs_raw["disclosed_processing_fee_inr"],
+                )
             ],
             cooling_off_days=kfs_raw["cooling_off_days"],
             grievance_officer=f"{gro['name']} ({gro['email']}, {gro['phone']})",
@@ -149,9 +156,13 @@ def _seed_golden_case(
     return store, audit, case
 
 
-def _approve_rule(store: InMemoryCaseStore, audit: AuditLogger, case_id: str, findings: list[Finding]) -> None:
+def _approve_rule(
+    store: InMemoryCaseStore, audit: AuditLogger, case_id: str, findings: list[Finding]
+) -> None:
     for f in findings:
-        record_approval(store, audit, case_id, finding_id=f.finding_id, decision="approve")
+        record_approval(
+            store, audit, case_id, finding_id=f.finding_id, decision="approve"
+        )
 
 
 class FakeModels:
@@ -177,7 +188,9 @@ def test_clean_charge_labels_all_five_hero_debits_and_word_boundary() -> None:
     loaded = store.get_case(case.case_id)
     assert loaded is not None
 
-    res = draft_letters(loaded, config=AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING=""))
+    res = draft_letters(
+        loaded, config=AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING="")
+    )
     expected_labels = [
         "SHIELDGUARD CREDIT PROTECT INS / POLICY SG-88412",
         "MERIDIAN TECH FACILITATION FEE / APP-PLATFORM",
@@ -197,20 +210,27 @@ def test_clean_charge_labels_all_five_hero_debits_and_word_boundary() -> None:
     assert "/ MFSL-EC |" not in res.bank_letter
 
     # Original statement lines preserved verbatim as Source quote
-    assert 'Source quote: "05 Nov 2026 | NACH DR / SHIELDGUARD CREDIT PROTECT INS / POLICY SG-88412 | INS261105003 | 11,800.00"' in res.bank_letter
+    assert (
+        'Source quote: "05 Nov 2026 | NACH DR / SHIELDGUARD CREDIT PROTECT INS / POLICY SG-88412 | INS261105003 | 11,800.00"'
+        in res.bank_letter
+    )
     assert res.claimed_amount == Decimal("26720.00")
     assert "14.84%" in res.bank_letter
     assert "18.82%" in res.bank_letter
 
     # Long descriptions wrap strictly at a word boundary with ellipsis
-    long_desc = "NACH DR / VERY LONG THIRD PARTY CREDIT PROTECTION INSURANCE PREMIUM CHARGE"
+    long_desc = (
+        "NACH DR / VERY LONG THIRD PARTY CREDIT PROTECTION INSURANCE PREMIUM CHARGE"
+    )
     cleaned = clean_charge_label(long_desc, max_len=40)
     assert cleaned.endswith("…")
     assert len(cleaned) <= 40
     assert not cleaned[:-1].endswith("INSUR")
 
 
-def test_borrower_details_substituted_post_guard_and_never_sent_to_gemini(caplog: Any) -> None:
+def test_borrower_details_substituted_post_guard_and_never_sent_to_gemini(
+    caplog: Any,
+) -> None:
     store, audit, case = _seed_golden_case()
     r1_all = [f for f in case.findings if f.rule_id == "R1"]
     _approve_rule(store, audit, case.case_id, r1_all[:2])
@@ -241,7 +261,7 @@ def test_borrower_details_substituted_post_guard_and_never_sent_to_gemini(caplog
     )
     cfg = AppConfig(GEMINI_API_KEY="fake-key", GEMINI_MODEL_DRAFTING="gemini-test-pro")
 
-    with caplog.at_level(logging.INFO, logger="backend.app.draft"):
+    with caplog.at_level(logging.INFO, logger="app.draft"):
         res = draft_letters(
             loaded,
             client=SimpleNamespace(models=fake_models),
@@ -256,7 +276,13 @@ def test_borrower_details_substituted_post_guard_and_never_sent_to_gemini(caplog
     assert res.drafted_by == "gemini"
     # Real borrower PII MUST NEVER appear in prompt or logs or stored case
     sent_prompt = fake_models.calls[0]["contents"]
-    for val in (secret_name, "42 Demo Lane", "Pune 411001", "aarav.demo@example.invalid", "+91-99999-11111"):
+    for val in (
+        secret_name,
+        "42 Demo Lane",
+        "Pune 411001",
+        "aarav.demo@example.invalid",
+        "+91-99999-11111",
+    ):
         assert val not in sent_prompt
         assert val not in caplog.text
         assert val in res.bank_letter
@@ -307,20 +333,32 @@ def test_contact_formatting_email_phone_both_and_neither() -> None:
     cfg = AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING="")
 
     # Email only
-    r_email = draft_letters(loaded, config=cfg, borrower_contact="aarav@example.invalid")
+    r_email = draft_letters(
+        loaded, config=cfg, borrower_contact="aarav@example.invalid"
+    )
     assert "Contact: aarav@example.invalid\n" in r_email.bank_letter
-    assert "Please send your written response to aarav@example.invalid." in r_email.bank_letter
+    assert (
+        "Please send your written response to aarav@example.invalid."
+        in r_email.bank_letter
+    )
     assert " | " not in r_email.bank_letter.splitlines()[5]
 
     # Phone only
     r_phone = draft_letters(loaded, config=cfg, borrower_contact="+91-98765-00001")
     assert "Contact: +91-98765-00001\n" in r_phone.bank_letter
-    assert "Please send your written response to +91-98765-00001." in r_phone.bank_letter
+    assert (
+        "Please send your written response to +91-98765-00001." in r_phone.bank_letter
+    )
 
     # Both (pipe and comma separators)
-    for raw in ("aarav@example.invalid | +91-98765-00001", "aarav@example.invalid, +91-98765-00001"):
+    for raw in (
+        "aarav@example.invalid | +91-98765-00001",
+        "aarav@example.invalid, +91-98765-00001",
+    ):
         r_both = draft_letters(loaded, config=cfg, borrower_contact=raw)
-        assert "Contact:\naarav@example.invalid\n+91-98765-00001\n" in r_both.bank_letter
+        assert (
+            "Contact:\naarav@example.invalid\n+91-98765-00001\n" in r_both.bank_letter
+        )
         assert (
             "Please send your written response to aarav@example.invalid or +91-98765-00001."
             in r_both.bank_letter
@@ -330,7 +368,9 @@ def test_contact_formatting_email_phone_both_and_neither() -> None:
     # Neither
     r_none = draft_letters(loaded, config=cfg, borrower_contact=None)
     assert "Contact: [BORROWER_CONTACT]\n" in r_none.bank_letter
-    assert "Please send your written response to [BORROWER_CONTACT]." in r_none.bank_letter
+    assert (
+        "Please send your written response to [BORROWER_CONTACT]." in r_none.bank_letter
+    )
     assert "[BORROWER_CONTACT]" in r_none.placeholders
 
 
@@ -342,7 +382,9 @@ def test_legal_refs_clean_wording_and_caveat_only_in_notes() -> None:
     assert loaded is not None
 
     # Template path: clean wording in letter, caveat ONLY in notes
-    r_tmpl = draft_letters(loaded, config=AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING=""))
+    r_tmpl = draft_letters(
+        loaded, config=AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING="")
+    )
     assert LEGAL_REFS["AS_OF"] == "2026-12-19"
     assert LEGAL_REFS["KFS_INSTRUCTIONS"] in r_tmpl.bank_letter
     assert LEGAL_REFS["KFS_INSTRUCTIONS"] in r_tmpl.rbi_draft
@@ -425,11 +467,15 @@ def test_subset_filtering_two_of_five_r1_and_rejected_absent() -> None:
     rejected_three = r1_all[2:]
     _approve_rule(store, audit, case.case_id, approved_two)
     for rf in rejected_three:
-        record_approval(store, audit, case.case_id, finding_id=rf.finding_id, decision="reject")
+        record_approval(
+            store, audit, case.case_id, finding_id=rf.finding_id, decision="reject"
+        )
 
     loaded = store.get_case(case.case_id)
     assert loaded is not None
-    res = draft_letters(loaded, config=AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING=""))
+    res = draft_letters(
+        loaded, config=AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING="")
+    )
 
     expected_sum = sum(Decimal(str(f.amount_impact_inr)) for f in approved_two)
     assert res.claimed_amount == expected_sum
@@ -455,27 +501,52 @@ def test_reason_codes_on_every_rejection_and_failure_mode() -> None:
     cases = [
         (
             "gemini_rejected:invented_amount",
-            json.dumps({"bank_letter": "Please refund Rs. 99,999.00.", "rbi_draft": "Same Rs. 99,999.00."}),
+            json.dumps(
+                {
+                    "bank_letter": "Please refund Rs. 99,999.00.",
+                    "rbi_draft": "Same Rs. 99,999.00.",
+                }
+            ),
             "99,999",
         ),
         (
             "gemini_rejected:forbidden_citation",
-            json.dumps({"bank_letter": "Under Section 420 IPC refund.", "rbi_draft": "Fraud claimed."}),
+            json.dumps(
+                {
+                    "bank_letter": "Under Section 420 IPC refund.",
+                    "rbi_draft": "Fraud claimed.",
+                }
+            ),
             "Section 420",
         ),
         (
             "gemini_rejected:forbidden_effective_apr",
-            json.dumps({"bank_letter": "Effective APR is 20.53%.", "rbi_draft": "Disclosed 15.89%."}),
+            json.dumps(
+                {
+                    "bank_letter": "Effective APR is 20.53%.",
+                    "rbi_draft": "Disclosed 15.89%.",
+                }
+            ),
             "20.53",
         ),
         (
             "gemini_rejected:unverified_date",
-            json.dumps({"bank_letter": "On 2025-01-01 bank charged.", "rbi_draft": "On 2025-01-01."}),
+            json.dumps(
+                {
+                    "bank_letter": "On 2025-01-01 bank charged.",
+                    "rbi_draft": "On 2025-01-01.",
+                }
+            ),
             "2025-01-01",
         ),
         (
             "gemini_rejected:unapproved_leak",
-            json.dumps({"bank_letter": "Also debit Rs. 4,000.00.", "rbi_draft": "Check Rs. 4,000.00."}),
+            json.dumps(
+                {
+                    "bank_letter": "Also debit Rs. 4,000.00.",
+                    "rbi_draft": "Check Rs. 4,000.00.",
+                }
+            ),
             "4,000.00",
         ),
         (
@@ -494,12 +565,16 @@ def test_reason_codes_on_every_rejection_and_failure_mode() -> None:
 
     # Timeout reason code
     slow_client = SimpleNamespace(models=FakeModels(["{}", "{}"], delay_seconds=0.25))
-    r_timeout = draft_letters(loaded, client=slow_client, config=cfg, timeout_seconds=0.05)
+    r_timeout = draft_letters(
+        loaded, client=slow_client, config=cfg, timeout_seconds=0.05
+    )
     assert r_timeout.drafted_by == "template"
     assert "gemini_timeout" in r_timeout.notes
 
     # SDK error reason code
-    err_client = SimpleNamespace(models=FakeModels([RuntimeError("boom"), RuntimeError("boom")]))
+    err_client = SimpleNamespace(
+        models=FakeModels([RuntimeError("boom"), RuntimeError("boom")])
+    )
     r_err = draft_letters(loaded, client=err_client, config=cfg)
     assert r_err.drafted_by == "template"
     assert "gemini_error" in r_err.notes
@@ -544,7 +619,10 @@ def test_valid_gemini_prose_accepted_and_footer_and_checklist_attached() -> None
     assert PHASE6_MANDATORY_FOOTER in res.bank_letter
     assert PHASE6_MANDATORY_FOOTER in res.rbi_draft
     expected_bank_dl = (parse_iso_date("2026-12-19") + timedelta(days=30)).isoformat()
-    assert f"DRAFT, DO NOT FILE BEFORE {expected_bank_dl} UNLESS THE BANK HAS REPLIED AND YOU ARE DISSATISFIED" in res.rbi_draft
+    assert (
+        f"DRAFT, DO NOT FILE BEFORE {expected_bank_dl} UNLESS THE BANK HAS REPLIED AND YOU ARE DISSATISFIED"
+        in res.rbi_draft
+    )
     assert "https://cms.rbi.org.in" in res.rbi_draft
     assert "crpc@rbi.org.in" in res.rbi_draft
     assert "post to the CRPC" in res.rbi_draft
@@ -560,7 +638,9 @@ def test_pre_oct_2024_omits_kfs_circular_ref_and_lists_placeholders() -> None:
     loaded = store.get_case(case.case_id)
     assert loaded is not None
 
-    res = draft_letters(loaded, config=AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING=""))
+    res = draft_letters(
+        loaded, config=AppConfig(GEMINI_API_KEY="", GEMINI_MODEL_DRAFTING="")
+    )
     assert LEGAL_REFS["KFS_INSTRUCTIONS"] not in res.bank_letter
     assert LEGAL_REFS["KFS_GENERIC"] in res.bank_letter
     assert "[BORROWER_NAME]" in res.placeholders
@@ -579,17 +659,23 @@ def test_injection_and_pii_masked_in_prompt_and_logs(caplog: Any) -> None:
     loaded = store.get_case(case.case_id)
     assert loaded is not None
 
-    fake_models = FakeModels([RuntimeError("simulated outage"), RuntimeError("simulated outage")])
+    fake_models = FakeModels(
+        [RuntimeError("simulated outage"), RuntimeError("simulated outage")]
+    )
     cfg = AppConfig(GEMINI_API_KEY="fake-key", GEMINI_MODEL_DRAFTING="gemini-test-pro")
 
-    with caplog.at_level(logging.INFO, logger="backend.app.draft"):
-        res = draft_letters(loaded, client=SimpleNamespace(models=fake_models), config=cfg)
+    with caplog.at_level(logging.INFO, logger="app.draft"):
+        res = draft_letters(
+            loaded, client=SimpleNamespace(models=fake_models), config=cfg
+        )
 
     assert res.drafted_by == "template"
     assert "gemini_error" in res.notes
     sent_prompt = fake_models.calls[0]["contents"]
     assert "<document_data>" in sent_prompt
-    inner = sent_prompt.split("<document_data>\n", 1)[1].rsplit("\n</document_data>", 1)[0]
+    inner = sent_prompt.split("<document_data>\n", 1)[1].rsplit(
+        "\n</document_data>", 1
+    )[0]
     assert "</document_data>" not in inner.lower()
     for secret in ("123456789012", "ABCDE1234F", "9876543210", "1234 5678 9012"):
         assert secret not in sent_prompt
@@ -614,7 +700,10 @@ def test_deadlines_match_dates_engine_and_build_letter_facts_missing_inputs() ->
     filed = parse_iso_date("2026-12-01")
     reply = parse_iso_date("2027-01-10")
     assert facts.bank_deadline == (filed + timedelta(days=30)).isoformat()
-    assert facts.rbi_deadline == (max(reply, filed + timedelta(days=30)) + timedelta(days=90)).isoformat()
+    assert (
+        facts.rbi_deadline
+        == (max(reply, filed + timedelta(days=30)) + timedelta(days=90)).isoformat()
+    )
 
     r4_only = Finding(
         finding_id="fnd_R4_only",

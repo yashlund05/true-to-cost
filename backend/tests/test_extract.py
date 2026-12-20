@@ -43,9 +43,15 @@ async def _seed_three_docs(
     kfs_filename: str = "kfs.pdf",
 ) -> str:
     case = await store.create_case(is_sample=is_sample)
-    await store.add_document(case.case_id, "kfs", kfs_filename, "application/pdf", b"%PDF-1.4\nkfs")
-    await store.add_document(case.case_id, "statement", "stmt.pdf", "application/pdf", b"%PDF-1.4\nstmt")
-    await store.add_document(case.case_id, "screenshot", "shot.png", "image/png", b"\x89PNG\r\n\x1a\nshot")
+    await store.add_document(
+        case.case_id, "kfs", kfs_filename, "application/pdf", b"%PDF-1.4\nkfs"
+    )
+    await store.add_document(
+        case.case_id, "statement", "stmt.pdf", "application/pdf", b"%PDF-1.4\nstmt"
+    )
+    await store.add_document(
+        case.case_id, "screenshot", "shot.png", "image/png", b"\x89PNG\r\n\x1a\nshot"
+    )
     return case.case_id
 
 
@@ -70,19 +76,40 @@ async def test_extract_case_parallel_model_temp_schema_and_pii_masking(
             payload = KFS(
                 lender_name="Meridian FinServe Ltd.",
                 principal_amount_inr=500000.0,
-                source_refs=[SourceRef(document_id="doc-kfs", doc_type=DocumentType.kfs, page=1, quote="₹5,00,000.00")],
+                source_refs=[
+                    SourceRef(
+                        document_id="doc-kfs",
+                        doc_type=DocumentType.kfs,
+                        page=1,
+                        quote="₹5,00,000.00",
+                    )
+                ],
             ).model_dump_json()
         elif schema_title == "Statement":
             payload = Statement(
                 bank_name="Horizon Bank",
                 account_id_masked="00123456789012",
                 disbursal_amount_inr=494000.0,
-                source_refs=[SourceRef(document_id="doc-stmt", doc_type=DocumentType.statement, page=1, quote="494,000")],
+                source_refs=[
+                    SourceRef(
+                        document_id="doc-stmt",
+                        doc_type=DocumentType.statement,
+                        page=1,
+                        quote="494,000",
+                    )
+                ],
             ).model_dump_json()
         else:
             payload = Screenshot(
                 app_or_platform="Meridian Instant",
-                source_refs=[SourceRef(document_id="doc-shot", doc_type=DocumentType.screenshot, page=1, quote="Zero hidden")],
+                source_refs=[
+                    SourceRef(
+                        document_id="doc-shot",
+                        doc_type=DocumentType.screenshot,
+                        page=1,
+                        quote="Zero hidden",
+                    )
+                ],
             ).model_dump_json()
         return SimpleNamespace(text=payload)
 
@@ -97,7 +124,9 @@ async def test_extract_case_parallel_model_temp_schema_and_pii_masking(
     assert len(models_api.calls) == 3
     assert models_api.max_in_flight == 3  # proves parallel asyncio.gather execution
 
-    seen_schemas = {(c["config"].response_json_schema or {}).get("title") for c in models_api.calls}
+    seen_schemas = {
+        (c["config"].response_json_schema or {}).get("title") for c in models_api.calls
+    }
     assert seen_schemas == {"KFS", "Statement", "Screenshot"}
 
     for call in models_api.calls:

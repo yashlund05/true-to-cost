@@ -2,23 +2,36 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+import itertools
+from datetime import UTC, date, datetime
 
 import pytest
-
-from backend.app.engine.dates import (
+from app.engine.dates import (
     add_months,
     build_monthly_due_dates,
+    calculate_bank_deadline,
+    calculate_complaint_deadlines,
+    calculate_rbi_deadline,
     days_between,
     parse_iso_date,
 )
-from backend.app.rules import evaluate_rules
-from backend.app.schemas import (
-    Extraction,
+from app.rules import evaluate_rules
+from app.schemas import (
     KFS,
+    Extraction,
     Statement,
     StatementTransaction,
 )
+
+
+def test_complaint_deadlines_anchor_rbi_window_to_later_date() -> None:
+    assert calculate_bank_deadline("2026-12-01").isoformat() == "2026-12-31"
+    assert (
+        calculate_rbi_deadline("2026-12-01", "2027-01-05").isoformat() == "2027-04-05"
+    )
+    deadlines = calculate_complaint_deadlines("2026-12-01", "2027-01-05")
+    assert deadlines.bank_deadline.isoformat() == "2026-12-31"
+    assert deadlines.rbi_deadline.isoformat() == "2027-04-05"
 
 
 class TestParseIsoDate:
@@ -35,7 +48,7 @@ class TestParseIsoDate:
         "bad_value",
         [
             datetime(2026, 11, 5, 12, 30, 0),
-            datetime(2026, 11, 5, 12, 30, 0, tzinfo=timezone.utc),
+            datetime(2026, 11, 5, 12, 30, 0, tzinfo=UTC),
             "2026-W01-1",
             "2026-1-5",
             "2026/11/05",
@@ -97,7 +110,7 @@ class TestDaysBetween:
 
     def test_rejects_datetime(self) -> None:
         naive = datetime(2026, 11, 5, 0, 0, 0)
-        aware = datetime(2026, 11, 5, 0, 0, 0, tzinfo=timezone.utc)
+        aware = datetime(2026, 11, 5, 0, 0, 0, tzinfo=UTC)
         with pytest.raises(ValueError):
             days_between(naive, "2026-11-10")
         with pytest.raises(ValueError):
@@ -124,7 +137,7 @@ class TestBuildMonthlyDueDates:
             date(2026, 12, 31),
         ]
         assert len(set(due_dates)) == 12
-        assert all(earlier < later for earlier, later in zip(due_dates, due_dates[1:]))
+        assert all(earlier < later for earlier, later in itertools.pairwise(due_dates))
 
     def test_single_month_tenure(self) -> None:
         assert build_monthly_due_dates("2024-02-29", 1) == [date(2024, 2, 29)]
@@ -183,4 +196,6 @@ class TestRulesR6DateIntegration:
         r6 = [f for f in findings if f.rule_id == "R6"]
         assert len(r6) == 1
         assert r6[0].amount_impact_inr == pytest.approx(800.0)
-        assert "2 charge(s) debited within the 3-day cooling-off period" in r6[0].summary
+        assert (
+            "2 charge(s) debited within the 3-day cooling-off period" in r6[0].summary
+        )

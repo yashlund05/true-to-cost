@@ -43,15 +43,15 @@ from app.security.redaction import (
 
 __all__ = [
     "APPROVAL_REQUIRED_CODE",
+    "DEFAULT_SESSION_TTL_HOURS",
+    "DEFAULT_TIERS",
+    "SENSITIVE_HEADERS",
     "ApprovalGateError",
     "ApprovalGateResult",
     "AuthError",
-    "DEFAULT_SESSION_TTL_HOURS",
-    "DEFAULT_TIERS",
     "MultiTierRateLimiter",
     "RateLimitDecision",
     "RateLimitRule",
-    "SENSITIVE_HEADERS",
     "TokenBucketRateLimiter",
     "create_session_expiry",
     "enforce_approval_gate",

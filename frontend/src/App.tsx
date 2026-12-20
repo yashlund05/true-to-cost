@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppHeader } from './components/AppHeader';
 import { AuditDrawer } from './components/AuditDrawer';
 import { DashboardView } from './components/DashboardView';
+import { DemoPresenterBar } from './components/DemoPresenterBar';
 import { DraftStep } from './components/DraftStep';
 import { EvidenceDrawer } from './components/EvidenceDrawer';
 import { FindingsStep } from './components/FindingsStep';
@@ -40,6 +41,7 @@ export function App() {
   const [hydrating, setHydrating] = useState(true);
   const [banner, setBanner] = useState<BannerMessage | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
+  const [demoGuideOpen, setDemoGuideOpen] = useState(true);
   const [evidenceState, setEvidenceState] = useState<{
     ref: SourceRef;
     label: string;
@@ -71,9 +73,10 @@ export function App() {
   const reportError = useCallback(
     (err: unknown, context: string) => {
       if (err instanceof ApiError) {
+        const statusLabel = err.status > 0 ? `HTTP ${err.status} · ` : '';
         setBanner({
           kind: 'error',
-          title: `${context} failed (HTTP ${err.status} · ${err.code})`,
+          title: `${context} failed (${statusLabel}${err.code})`,
           detail: err.message,
         });
         if (err.status === 401) {
@@ -98,10 +101,26 @@ export function App() {
     return detail;
   }, []);
 
+  const handleOpenAudit = useCallback(async () => {
+    if (!activeCase) return;
+    try {
+      const audit = await api.getCaseAudit(activeCase.case_id);
+      setActiveCase((current) =>
+        current && current.case_id === audit.case_id
+          ? { ...current, audit_events: audit.events }
+          : current,
+      );
+      setAuditOpen(true);
+    } catch (err) {
+      reportError(err, 'Load audit history');
+    }
+  }, [activeCase, reportError]);
+
   // Load health probe and hydrate existing sessionStorage case on mount
   useEffect(() => {
     let cancelled = false;
-    async function init() {
+
+    async function checkHealth() {
       try {
         const h = await api.getHealth();
         if (!cancelled) {
@@ -116,6 +135,10 @@ export function App() {
           );
         }
       }
+    }
+
+    async function init() {
+      await checkHealth();
 
       const savedCaseId = getStoredCaseId();
       if (savedCaseId) {
@@ -131,8 +154,13 @@ export function App() {
       if (!cancelled) setHydrating(false);
     }
     void init();
+    const healthInterval = window.setInterval(() => {
+      void checkHealth();
+    }, 5000);
+
     return () => {
       cancelled = true;
+      window.clearInterval(healthInterval);
     };
   }, []);
 
@@ -352,8 +380,21 @@ export function App() {
         health={health}
         healthError={healthError}
         onSelectView={(next) => navigate(next)}
-        onOpenAudit={() => setAuditOpen(true)}
+        onOpenAudit={handleOpenAudit}
         onNewCase={handleNewCase}
+      />
+
+      <DemoPresenterBar
+        open={demoGuideOpen}
+        currentView={view}
+        activeCase={activeCase}
+        health={health}
+        busy={busy}
+        onClose={() => setDemoGuideOpen(false)}
+        onLoadSample={handleLoadSample}
+        onNavigate={(next) => navigate(next)}
+        onOpenAudit={handleOpenAudit}
+        onResetDemo={handleNewCase}
       />
 
       <AppHeader currentView={view} activeCase={activeCase} />
@@ -381,7 +422,7 @@ export function App() {
             onStartNewCaseFlow={() => navigate(1)}
             onLoadSample={handleLoadSample}
             onNavigate={(next) => navigate(next)}
-            onOpenAudit={() => setAuditOpen(true)}
+            onOpenAudit={handleOpenAudit}
           />
         ) : view === 1 || !activeCase ? (
           <UploadStep

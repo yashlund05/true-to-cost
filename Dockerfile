@@ -39,6 +39,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PORT=8080 \
     APP_ENV=production \
+    STORAGE_MODE=memory \
     STATIC_DIR=/app/frontend/dist \
     SYNTHETIC_DATA_DIR=/app/data/synthetic
 

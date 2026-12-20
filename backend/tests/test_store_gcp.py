@@ -22,7 +22,6 @@ from app.store import (
     reset_async_store,
 )
 
-
 # ---------------------------------------------------------------------------
 # In-memory fake Firestore + GCS (MOCKED — NOT LIVE CLOUD)
 # ---------------------------------------------------------------------------
@@ -140,7 +139,9 @@ class _FakeStorageClient:
         return self._buckets[name]
 
 
-def _make_store() -> tuple[FirestoreGcsCaseStore, _FakeFirestoreClient, _FakeStorageClient]:
+def _make_store() -> tuple[
+    FirestoreGcsCaseStore, _FakeFirestoreClient, _FakeStorageClient
+]:
     db = _FakeFirestoreClient()
     storage = _FakeStorageClient()
     store = FirestoreGcsCaseStore(
@@ -152,7 +153,9 @@ def _make_store() -> tuple[FirestoreGcsCaseStore, _FakeFirestoreClient, _FakeSto
     return store, db, storage
 
 
-def _make_case(case_id: str = "case_001", sessions: list[CaseSession] | None = None) -> CaseRecord:
+def _make_case(
+    case_id: str = "case_001", sessions: list[CaseSession] | None = None
+) -> CaseRecord:
     return CaseRecord(
         case_id=case_id,
         title="Mocked GCP Loan Case",
@@ -277,7 +280,9 @@ def test_blk03_07_revoke_session_updates_case_and_sessions_index() -> None:
 
 def test_blk03_08_delete_case_cleans_blobs_case_and_sessions_index() -> None:
     store, db, storage = _make_store()
-    key = store.put_document_bytes("case_001", "doc_1", "kfs.pdf", b"%PDF-1.4", "application/pdf")
+    key = store.put_document_bytes(
+        "case_001", "doc_1", "kfs.pdf", b"%PDF-1.4", "application/pdf"
+    )
     case = _make_case(
         sessions=[
             _make_session(session_id="s1", token_hash="h1"),
@@ -309,8 +314,12 @@ def test_blk03_08_delete_case_cleans_blobs_case_and_sessions_index() -> None:
 
 def test_blk03_09_duplicate_create_case_is_deterministic_and_cleans_stale() -> None:
     store, db, _ = _make_store()
-    store.create_case(_make_case(sessions=[_make_session(session_id="s1", token_hash="h_first")]))
-    store.create_case(_make_case(sessions=[_make_session(session_id="s2", token_hash="h_second")]))
+    store.create_case(
+        _make_case(sessions=[_make_session(session_id="s1", token_hash="h_first")])
+    )
+    store.create_case(
+        _make_case(sessions=[_make_session(session_id="s2", token_hash="h_second")])
+    )
 
     assert "h_first" not in db._data["sessions_index"]
     assert "h_second" in db._data["sessions_index"]
@@ -324,7 +333,9 @@ def test_blk03_10_batch_commit_failure_raises_cleanly_without_partial_write() ->
     store, db, _ = _make_store()
     db.fail_next_commit = True
 
-    with pytest.raises(StorageBackendError, match="Simulated Firestore batch commit failure"):
+    with pytest.raises(
+        StorageBackendError, match="Simulated Firestore batch commit failure"
+    ):
         store.create_case(_make_case(sessions=[_make_session(token_hash="h_fail")]))
 
     # Neither cases nor sessions_index should contain partial data
@@ -451,7 +462,9 @@ def test_blk05_unsupported_store_mode_raises_value_error(
 # ---------------------------------------------------------------------------
 
 
-def test_sec02_local_store_allows_normal_key_and_blocks_traversal(tmp_path: Path) -> None:
+def test_sec02_local_store_allows_normal_key_and_blocks_traversal(
+    tmp_path: Path,
+) -> None:
     base = tmp_path / "store"
     sibling = tmp_path / "store_evil"
     sibling.mkdir(parents=True)
@@ -459,7 +472,9 @@ def test_sec02_local_store_allows_normal_key_and_blocks_traversal(tmp_path: Path
     secret_file.write_bytes(b"TOP_SECRET")
 
     store = LocalJsonCaseStore(base_dir=base)
-    valid_key = store.put_document_bytes("c1", "d1", "doc.pdf", b"hello", "application/pdf")
+    valid_key = store.put_document_bytes(
+        "c1", "d1", "doc.pdf", b"hello", "application/pdf"
+    )
     assert store.get_document_bytes(valid_key) == b"hello"
 
     # Sibling-prefix attack: "../store_evil/secret.txt" passes naive str.startswith(str(base))

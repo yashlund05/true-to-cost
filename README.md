@@ -57,7 +57,7 @@ See [ARCHITECTURE.md](docs/ARCHITECTURE.md), [DATA_MODEL.md](docs/DATA_MODEL.md)
 
 ## Implemented Features (Phases 1–6A.1)
 
-- **FastAPI Backend + React/Vite/Tailwind Frontend:** Single deployable service serving the compiled SPA (`frontend/dist`) and frozen 10-endpoint REST API.
+- **FastAPI Backend + React/Vite/Tailwind Frontend:** Single deployable service serving the compiled SPA (`frontend/dist`) and frozen 10-endpoint REST API, plus authenticated audit, session-revocation, and draft-download support endpoints.
 - **Deterministic APR Engine (`ADR-004`):** Pure Python IRR solver on net disbursed amount with monthly cash flows (`tol=1e-10`, no XIRR toggle). Effective annualisation `((1 + r_m)^12 - 1) * 100` is primary; nominal `12 * r_m * 100` is displayed separately and explicitly labelled **"nominal"**.
 - **Rule Engine (`R1–R7`):** Deterministic discrepancy checks covering APR mismatch, upfront/undisclosed deductions, marketing-claim mismatch, and cooling-off / KFS disclosures.
 - **Gemini Extraction & `compute_apr` Tool Round-Trip:** Multimodal extraction (`extract.py`) with strict `SourceRef` provenance, prompt-injection framing, and genuine `compute_apr` function calling (`ai/function_calling.py`). When live Gemini is unavailable or unconfigured, a visibly badged `demo_fallback` mode keeps the workflow testable.
@@ -140,8 +140,8 @@ Key variables at a glance:
 | Variable | Purpose | Default / Example |
 | --- | --- | --- |
 | `GEMINI_API_KEY` | Gemini API credential (Secret Manager in prod) | placeholder |
-| `GEMINI_MODEL_EXTRACTION` | Configurable Gemini model ID for multimodal extraction | `gemini-2.5-flash` |
-| `GEMINI_MODEL_DRAFTING` | Configurable Gemini model ID for complaint drafting & explanations | `gemini-2.5-flash` |
+| `GEMINI_MODEL_EXTRACTION` | Configurable Gemini model ID for multimodal extraction | `gemini-3.5-flash-lite` |
+| `GEMINI_MODEL_DRAFTING` | Configurable Gemini model ID for complaint drafting & explanations | `gemini-3.5-flash-lite` |
 | `STORAGE_MODE` | Persistence backend (`memory`, `local`, `gcp`, `firestore_gcs`) | `memory` |
 | `GCS_BUCKET` | Private GCS bucket for uploaded documents (`gcp` mode) | placeholder |
 | `FIRESTORE_DATABASE` | Firestore database ID (`gcp` mode) | `(default)` |
@@ -168,7 +168,7 @@ See [GEMINI_INTEGRATION.md](docs/GEMINI_INTEGRATION.md) and `backend/app/prompts
 
 ## Frozen API Contract
 
-All 10 endpoints are frozen in [API_SPECIFICATION.md](docs/API_SPECIFICATION.md):
+The 10 frozen endpoints are listed in [API_SPECIFICATION.md](docs/API_SPECIFICATION.md). The active app also exposes three supporting endpoints: authenticated audit history, session revocation, and approved draft download.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -182,6 +182,14 @@ All 10 endpoints are frozen in [API_SPECIFICATION.md](docs/API_SPECIFICATION.md)
 | `GET` | `/api/cases/{id}` | Retrieve full case state, findings, and audit drawer |
 | `POST` | `/api/sample` | Load synthetic **Case A** demo fixtures |
 | `GET` | `/api/health` | Service liveness & config mode health check |
+
+Active supporting endpoints (13 total routes in the deployed app):
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/cases/{id}/audit` | Authenticated append-only audit history and hash-chain status |
+| `POST` | `/api/cases/{id}/auth/revoke` | Revoke the current borrower session |
+| `GET` | `/api/cases/{id}/drafts/{draft_id}/download` | Download an approved draft as PDF or DOCX |
 
 ---
 
@@ -251,7 +259,7 @@ True-To-Cost separates verification into three independent release gates (see AD
 
 | Gate | Scope | Current Status |
 | --- | --- | --- |
-| **Gate A — Local Verification** | Unit & integration tests (`$env:PYTHONPATH="backend"; python -m pytest backend/tests -q`), effective APR solver (`tol=1e-10`), `R1–R7` rules, 5-condition HTTP `403` approval gate, upload magic-byte checks, and frontend build (`npm run build`). | **Verified** |
+| **Gate A — Local Verification** | Unit & integration tests, effective APR solver (`tol=1e-10`), `R1–R7` rules, 5-condition HTTP `403` approval gate, upload magic-byte checks, and frontend build (`npm run build`). | **Verified: 345 backend tests passed, 2 live-Gemini tests skipped without credentials, frontend build passed (1,608 modules)** |
 | **Gate B — Container Verification** | Multi-stage Docker build (`true-to-cost:phase9`), non-root `appuser` (UID `10001`), `GET /api/health` healthcheck, `POST /api/sample` with bundled `data/synthetic/`, and static `frontend/dist` served on `$PORT`. | **Verified via Docker `29.9.2`** |
 | **Gate C — Live Cloud & Live Gemini Verification** | Deployed Cloud Run revision, Secret Manager wiring, Firestore/GCS private bucket access, and live Gemini API round-trip against `GEMINI_API_KEY`. | **NOT VERIFIED** (requires `gcloud` CLI, GCP project, and `GEMINI_API_KEY`) |
 
@@ -268,8 +276,8 @@ True-To-Cost separates verification into three independent release gates (see AD
 
 ## Known Limitations
 
-- **Live Cloud & Live Gemini not yet verified:** `gcloud` CLI is not installed, no GCP project/billing is configured, and `GEMINI_API_KEY` is not set in the local environment (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md)).
-- **GCP persistence extras:** `google-cloud-firestore` and `google-cloud-storage` are declared in `backend/pyproject.toml` under `[gcp]` (not base `backend/requirements.txt`). Cloud Firestore/GCS runtime wiring in `store.py` (`get_store()`) is deferred to Phase 8.
+- **Live Cloud & Live Gemini not yet verified:** `gcloud` CLI is not installed, no GCP project/billing is configured, and live Gemini DNS/API access is unavailable in this environment (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md)).
+- **GCP persistence extras:** `google-cloud-firestore` and `google-cloud-storage` are declared in `backend/pyproject.toml` under `[gcp]` (not base `backend/requirements.txt`). Firestore/GCS runtime wiring is implemented in `store.py` and covered by mock-backed adapter tests; live cloud verification remains pending.
 - **APR convention scope:** Primary RBI-compliant effective annualisation (`((1 + r_m)^12 - 1) * 100`, tol `1e-10`) is fixed by design, with nominal `12 * r_m * 100` displayed separately and explicitly labelled **"nominal"** only; irregular cash-flow XIRR is intentionally excluded.
 - **Not a legal filing service:** Generated drafts require borrower review and manual submission through official lender or RBI Ombudsman portals.
 - **In-memory fallback:** Dev/demo mode (`STORAGE_MODE=memory`) does not persist across container restarts and is not intended for real borrower documents.

@@ -77,7 +77,9 @@ class AppConfig(BaseSettings):
     demo_fallback_enabled: bool = Field(default=True, alias="DEMO_FALLBACK_ENABLED")
 
     # Retention policies
-    case_retention_days: int = Field(default=30, ge=1, le=365, alias="CASE_RETENTION_DAYS")
+    case_retention_days: int = Field(
+        default=30, ge=1, le=365, alias="CASE_RETENTION_DAYS"
+    )
     sample_retention_hours: int = Field(
         default=24, ge=1, le=168, alias="SAMPLE_RETENTION_HOURS"
     )
@@ -107,7 +109,11 @@ class AppConfig(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         # Never allow wildcard because allow_credentials=True is always enabled
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip() and o.strip() != "*"]
+        return [
+            o.strip()
+            for o in self.cors_origins.split(",")
+            if o.strip() and o.strip() != "*"
+        ]
 
     def resolve_static_dir(self) -> Path:
         if self.static_dir.strip():

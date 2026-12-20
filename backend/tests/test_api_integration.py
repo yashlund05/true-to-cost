@@ -15,14 +15,13 @@ Verifies:
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.audit import verify_audit_chain
 from app.config import clear_config_cache
 from app.dependencies import reset_rate_limiter, set_store_for_tests
 from app.main import create_app
 from app.schemas import MANDATORY_DISCLAIMER, AuditEvent
 from app.store import InMemoryCaseStore
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture()
@@ -98,7 +97,9 @@ def test_sample_case_a_dynamic_calculation_and_badges(client: TestClient) -> Non
     assert ok, err
 
 
-def test_full_journey_approval_gate_stale_invalidation_and_exports(client: TestClient) -> None:
+def test_full_journey_approval_gate_stale_invalidation_and_exports(
+    client: TestClient,
+) -> None:
     # 1. Create case
     c_res = client.post("/api/cases", json={"title": "Integration Test Loan"})
     assert c_res.status_code == 201
@@ -191,7 +192,11 @@ def test_full_journey_approval_gate_stale_invalidation_and_exports(client: TestC
     assert dr.status_code == 201, dr.text
     draft = dr.json()["draft"]
     assert draft["approved_finding_ids"] == [first_fid]
+    assert isinstance(draft["claimed_amount"], (int, float))
+    assert draft["claimed_amount"] >= 0
     assert draft["disclaimer"] == MANDATORY_DISCLAIMER
+    assert "14.84%" in draft["body_markdown"]
+    assert "18.82%" in draft["body_markdown"]
     draft_id = draft["draft_id"]
 
     # 11. Download PDF & DOCX exports
@@ -272,7 +277,9 @@ def test_full_journey_approval_gate_stale_invalidation_and_exports(client: TestC
     assert elig["draft_mode"] == "READY_TO_FILE"
 
     # 15. Verify full audit hash chain intact
-    final_detail = client.get(f"/api/cases/{case_id}", headers=_auth_header(token)).json()
+    final_detail = client.get(
+        f"/api/cases/{case_id}", headers=_auth_header(token)
+    ).json()
     events = [AuditEvent.model_validate(e) for e in final_detail["audit_events"]]
     ok, err = verify_audit_chain(events)
     assert ok, err
@@ -289,17 +296,33 @@ def test_cross_case_idor_and_revocation(client: TestClient) -> None:
     client.cookies.clear()
 
     # Cross-case read -> 403
-    assert client.get(f"/api/cases/{c1['case_id']}", headers=_auth_header(c2["session_token"])).status_code == 403
-    assert client.post(
-        f"/api/cases/{c1['case_id']}/analyze",
-        headers=_auth_header(c2["session_token"]),
-        json={},
-    ).status_code == 403
+    assert (
+        client.get(
+            f"/api/cases/{c1['case_id']}", headers=_auth_header(c2["session_token"])
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/cases/{c1['case_id']}/analyze",
+            headers=_auth_header(c2["session_token"]),
+            json={},
+        ).status_code
+        == 403
+    )
 
     # Revoke Case 1 session -> 401 on subsequent request
-    rev = client.post(f"/api/cases/{c1['case_id']}/auth/revoke", headers=_auth_header(c1["session_token"]))
+    rev = client.post(
+        f"/api/cases/{c1['case_id']}/auth/revoke",
+        headers=_auth_header(c1["session_token"]),
+    )
     assert rev.status_code == 200
-    assert client.get(f"/api/cases/{c1['case_id']}", headers=_auth_header(c1["session_token"])).status_code == 401
+    assert (
+        client.get(
+            f"/api/cases/{c1['case_id']}", headers=_auth_header(c1["session_token"])
+        ).status_code
+        == 401
+    )
 
 
 def test_static_spa_served_when_built(client: TestClient) -> None:

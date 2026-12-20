@@ -1,0 +1,32 @@
+[
+  {
+    "case_key": "case_b_clean",
+    "title": "Case B \u2014 Transparent Personal Loan (Clean Control)",
+    "lender": "Sahyadri FinCorp Ltd.",
+    "principal_inr": 300000.0,
+    "undisclosed_inr": 0,
+    "disclosed_effective_apr_pct": 13.82,
+    "actual_effective_apr_pct": 13.82,
+    "apr_gap_bps": 0
+  },
+  {
+    "case_key": "case_c_digital_micro",
+    "title": "Case C \u2014 High-Fee Digital App Micro-Loan",
+    "lender": "ZestCredit Digital NBFC Pvt. Ltd.",
+    "principal_inr": 50000.0,
+    "undisclosed_inr": 5000.0,
+    "disclosed_effective_apr_pct": 24.25,
+    "actual_effective_apr_pct": 53.12,
+    "apr_gap_bps": 2887
+  },
+  {
+    "case_key": "case_d_bundled_insurance",
+    "title": "Case D \u2014 Consumer Finance Loan with Bundled Insurance",
+    "lender": "NavBharat Auto & Consumer Finance Ltd.",
+    "principal_inr": 150000.0,
+    "undisclosed_inr": 7750.0,
+    "disclosed_effective_apr_pct": 17.72,
+    "actual_effective_apr_pct": 26.44,
+    "apr_gap_bps": 871
+  }
+]

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import pytest
 
+import pytest
 from app.security.approval_gate import (
     APPROVAL_REQUIRED_CODE,
     ApprovalGateError,
@@ -44,15 +44,23 @@ def _make_approval(
         "approval_id": approval_id,
         "case_id": case_id,
         "analysis_version": analysis_version,
-        "approved_finding_ids": ["fnd_R1", "fnd_R2"] if approved_finding_ids is None else approved_finding_ids,
-        "rejected_finding_ids": [] if rejected_finding_ids is None else rejected_finding_ids,
+        "approved_finding_ids": ["fnd_R1", "fnd_R2"]
+        if approved_finding_ids is None
+        else approved_finding_ids,
+        "rejected_finding_ids": []
+        if rejected_finding_ids is None
+        else rejected_finding_ids,
         "confirmed_accuracy": confirmed_accuracy,
         "stale": stale,
     }
 
 
 def test_happy_path_all_requested_approved() -> None:
-    findings = [_make_finding("fnd_R1"), _make_finding("fnd_R2"), _make_finding("fnd_R3")]
+    findings = [
+        _make_finding("fnd_R1"),
+        _make_finding("fnd_R2"),
+        _make_finding("fnd_R3"),
+    ]
     approval = _make_approval(approved_finding_ids=["fnd_R1", "fnd_R2"])
 
     approved_ids = enforce_approval_gate(
@@ -230,7 +238,9 @@ def test_condition_d_older_analysis_version_approval() -> None:
 
 def test_condition_d_stale_approval_flag() -> None:
     findings = [_make_finding("fnd_R1", analysis_version=2)]
-    approval = _make_approval(analysis_version=2, stale=True, approved_finding_ids=["fnd_R1"])
+    approval = _make_approval(
+        analysis_version=2, stale=True, approved_finding_ids=["fnd_R1"]
+    )
 
     result = validate_approval_gate(
         case_id="case_A",
@@ -271,7 +281,10 @@ def test_condition_e_unknown_finding() -> None:
         case_findings=findings,
     )
     assert result.allowed is False
-    assert "UNKNOWN_OR_UNAPPROVED_FINDING" in result.error_detail["details"]["reason_codes"]
+    assert (
+        "UNKNOWN_OR_UNAPPROVED_FINDING"
+        in result.error_detail["details"]["reason_codes"]
+    )
 
 
 def test_supports_dataclass_objects_and_error_envelope() -> None:

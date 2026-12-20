@@ -69,7 +69,9 @@ _API_KEY_KV_RE = re.compile(
 )
 _GOOGLE_API_KEY_RE = re.compile(r"\bAIza[0-9A-Za-z\-_]{20,}\b")
 _GENERIC_SK_KEY_RE = re.compile(r"\bsk-[0-9A-Za-z\-_]{16,}\b")
-_EMAIL_RE = re.compile(r"\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
+_EMAIL_RE = re.compile(
+    r"\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b"
+)
 _PAN_RE = re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b")
 _AADHAAR_RE = re.compile(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b")
 _ACCOUNT_LABEL_RE = re.compile(
@@ -129,10 +131,19 @@ def redact_headers(headers: Mapping[str, str]) -> dict[str, str]:
 
 
 def _is_account_key(key_lower: str) -> bool:
-    return any(
-        token in key_lower
-        for token in ("account_no", "account_number", "acct_no", "loan_account", "account_id")
-    ) and "masked" not in key_lower
+    return (
+        any(
+            token in key_lower
+            for token in (
+                "account_no",
+                "account_number",
+                "acct_no",
+                "loan_account",
+                "account_id",
+            )
+        )
+        and "masked" not in key_lower
+    )
 
 
 def redact_data(obj: Any, _depth: int = 0) -> Any:

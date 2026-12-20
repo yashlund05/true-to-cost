@@ -50,7 +50,9 @@ def _unpack_case(case: Any) -> tuple[str, Extraction, int]:
         latest_analysis = case.latest_analysis
         next_version = (latest_analysis.analysis_version + 1) if latest_analysis else 1
     else:
-        extraction = getattr(case, "latest_extraction", None) or getattr(case, "extraction", None)
+        extraction = getattr(case, "latest_extraction", None) or getattr(
+            case, "extraction", None
+        )
         next_version = int(getattr(case, "next_analysis_version", 1))
 
     if extraction is None:
@@ -80,10 +82,12 @@ def run_analysis_full(
     actual_net = (
         float(
             statement.disbursal_amount_inr
-            if statement.disbursal_amount_inr is not None and statement.disbursal_amount_inr > 0
+            if statement.disbursal_amount_inr is not None
+            and statement.disbursal_amount_inr > 0
             else (
                 kfs.net_disbursed_amount_inr
-                if kfs.net_disbursed_amount_inr is not None and kfs.net_disbursed_amount_inr > 0
+                if kfs.net_disbursed_amount_inr is not None
+                and kfs.net_disbursed_amount_inr > 0
                 else calculate_net_disbursed_amount(principal, disclosed_upfront_list)
             )
         )
@@ -132,8 +136,12 @@ def run_analysis_full(
     total_undisclosed = compute_total_undisclosed_charges(findings)
     eligibility = evaluate_eligibility(extraction.grievance_context)
 
-    apr_eff_pct = round(actual_apr_result.apr_effective_pct, 2) if actual_apr_result else None
-    apr_nom_pct = round(actual_apr_result.apr_nominal_pct, 2) if actual_apr_result else None
+    apr_eff_pct = (
+        round(actual_apr_result.apr_effective_pct, 2) if actual_apr_result else None
+    )
+    apr_nom_pct = (
+        round(actual_apr_result.apr_nominal_pct, 2) if actual_apr_result else None
+    )
     variance_bps: int | None = None
     if apr_eff_pct is not None and disclosed_apr_effective is not None:
         variance_bps = round((apr_eff_pct - disclosed_apr_effective) * 100)
@@ -171,7 +179,9 @@ def run_analysis_full(
                 "principal_inr": principal,
                 "emi_inr": emi,
                 "tenure_months": tenure,
-                "upfront_fees_inr": round(max(0.0, principal - actual_net), 2) if principal > 0 else 0.0,
+                "upfront_fees_inr": round(max(0.0, principal - actual_net), 2)
+                if principal > 0
+                else 0.0,
                 "net_disbursed_inr": round(actual_net, 2) if actual_net > 0 else None,
                 "disclosed_apr_pct": kfs.disclosed_apr_pct,
             }

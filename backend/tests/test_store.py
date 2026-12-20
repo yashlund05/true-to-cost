@@ -42,7 +42,9 @@ async def test_memory_store_protocol_and_lifecycle() -> None:
     assert fetched_doc is not None
     assert fetched_doc.data == b"%PDF-1.4\nhello"
 
-    extraction = Extraction(kfs=KFS(lender_name="Meridian FinServe Ltd.", principal_amount_inr=500000.0))
+    extraction = Extraction(
+        kfs=KFS(lender_name="Meridian FinServe Ltd.", principal_amount_inr=500000.0)
+    )
     updated = await store.save_extraction(created.case_id, extraction, fallback=False)
     assert updated.extraction is not None
     assert updated.extraction.kfs.principal_amount_inr == 500000.0
@@ -66,13 +68,21 @@ async def test_memory_store_unknown_case_and_concurrency() -> None:
     assert await store.get_document("case_missing", "kfs") is None
 
     with pytest.raises(KeyError):
-        await store.add_document("case_missing", "kfs", "a.pdf", "application/pdf", b"%PDF-1.4")
+        await store.add_document(
+            "case_missing", "kfs", "a.pdf", "application/pdf", b"%PDF-1.4"
+        )
 
     case = await store.create_case(is_sample=True)
     await asyncio.gather(
-        store.add_document(case.case_id, "kfs", "kfs.pdf", "application/pdf", b"%PDF-1.4"),
-        store.add_document(case.case_id, "statement", "stmt.pdf", "application/pdf", b"%PDF-1.4"),
-        store.add_document(case.case_id, "screenshot", "shot.png", "image/png", b"\x89PNG\r\n\x1a\n"),
+        store.add_document(
+            case.case_id, "kfs", "kfs.pdf", "application/pdf", b"%PDF-1.4"
+        ),
+        store.add_document(
+            case.case_id, "statement", "stmt.pdf", "application/pdf", b"%PDF-1.4"
+        ),
+        store.add_document(
+            case.case_id, "screenshot", "shot.png", "image/png", b"\x89PNG\r\n\x1a\n"
+        ),
     )
     loaded = await store.get_case(case.case_id)
     assert loaded is not None
@@ -80,7 +90,9 @@ async def test_memory_store_unknown_case_and_concurrency() -> None:
     assert loaded.is_sample is True
 
 
-def test_get_store_singleton_and_firestore_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_get_store_singleton_and_firestore_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     reset_async_store()
     clear_config_cache()
     monkeypatch.delenv("STORE", raising=False)
