@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 from app.engine.apr import calculate_apr
 from app.engine.cashflows import build_cash_flows
 from app.rules import (
@@ -121,7 +120,9 @@ def _load_case_a_extraction() -> Extraction:
 
 def test_case_a_dynamic_undisclosed_total_and_rules() -> None:
     extraction = _load_case_a_extraction()
-    findings = evaluate_rules(case_id="case_a", extraction=extraction, analysis_version=1)
+    findings = evaluate_rules(
+        case_id="case_a", extraction=extraction, analysis_version=1
+    )
 
     total = compute_total_undisclosed_charges(findings)
     assert total == pytest.approx(26720.0, abs=0.01)
@@ -140,7 +141,10 @@ def test_case_a_dynamic_undisclosed_total_and_rules() -> None:
         assert f.approved is False
         assert f.analysis_version == 1
         assert f.case_id == "case_a"
-        assert "fee not disclosed in the kfs; no explicit consent evidenced." in f.summary.lower()
+        assert (
+            "fee not disclosed in the kfs; no explicit consent evidenced."
+            in f.summary.lower()
+        )
         assert "not proof that consent was never obtained" in f.summary.lower()
         assert len(f.source_refs) >= 1
 
@@ -395,7 +399,10 @@ def test_false_negative_different_fee_naming_documented() -> None:
     because 'doc charges' is neither the normalized label nor a listed exact
     keyword, it is treated as unmatched (R1) rather than fuzzy-matched.
     """
-    assert normalize_fee_name("Documentation Fee (Incl. GST)!") == "documentation fee incl gst"
+    assert (
+        normalize_fee_name("Documentation Fee (Incl. GST)!")
+        == "documentation fee incl gst"
+    )
     extraction = Extraction(
         kfs=KFS(
             principal_amount_inr=100000,

@@ -74,7 +74,9 @@ def redact_audit_data(data: Any) -> Any:
 
 
 def _canonical_json(payload: dict[str, Any]) -> str:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
 
 
 def compute_event_hash(payload_without_hash: dict[str, Any], prev_hash: str) -> str:
@@ -102,7 +104,9 @@ class AuditLogger:
         try:
             case = self._store.get_case(case_id)
             if case is None:
-                raise AuditWriteError(f"Cannot record audit event; case not found: {case_id}")
+                raise AuditWriteError(
+                    f"Cannot record audit event; case not found: {case_id}"
+                )
 
             existing = case.audit_events
             if existing:
@@ -148,7 +152,10 @@ def verify_audit_chain(events: list[AuditEvent]) -> tuple[bool, str | None]:
     expected_prev = GENESIS_PREV_HASH
     for idx, event in enumerate(events, start=1):
         if event.sequence_no != idx:
-            return False, f"Sequence gap/mismatch at index {idx}: got {event.sequence_no}"
+            return (
+                False,
+                f"Sequence gap/mismatch at index {idx}: got {event.sequence_no}",
+            )
         if event.prev_hash != expected_prev:
             return False, f"Hash link broken at sequence_no={event.sequence_no}"
         payload_without_hash = event.model_dump(mode="json", exclude={"event_hash"})

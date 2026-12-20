@@ -25,7 +25,9 @@ _MOBILE_RE = re.compile(
     r"(?<![\d₹A-Za-z])(?<!\d[.,])(?:\+91[\s-]?|0[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?![\d%A-Za-z])(?![.,]\d)"
 )
 _PAN_RE = re.compile(r"(?<![A-Za-z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Za-z0-9])")
-_ACCOUNT_RE = re.compile(r"(?<![\d₹A-Za-z])(?<!\d[.,])\d{9,18}(?![\d%A-Za-z])(?![.,]\d)")
+_ACCOUNT_RE = re.compile(
+    r"(?<![\d₹A-Za-z])(?<!\d[.,])\d{9,18}(?![\d%A-Za-z])(?![.,]\d)"
+)
 
 
 def _mask_digits_keep_last4(raw: str) -> str:

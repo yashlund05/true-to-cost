@@ -63,7 +63,9 @@ class TokenBucketRateLimiter:
         max_buckets: int = 10_000,
     ) -> None:
         if rule.requests <= 0 or rule.window_seconds <= 0:
-            raise ValueError("RateLimitRule requests and window_seconds must be positive.")
+            raise ValueError(
+                "RateLimitRule requests and window_seconds must be positive."
+            )
         self.rule = rule
         self._now_fn = now_fn or time.monotonic
         self._max_buckets = max_buckets
@@ -74,7 +76,9 @@ class TokenBucketRateLimiter:
         if len(self._buckets) < self._max_buckets:
             return
         ttl = self.rule.window_seconds * 2.0
-        stale_keys = [k for k, b in self._buckets.items() if (now - b.last_refill) >= ttl]
+        stale_keys = [
+            k for k, b in self._buckets.items() if (now - b.last_refill) >= ttl
+        ]
         for k in stale_keys:
             self._buckets.pop(k, None)
         if len(self._buckets) >= self._max_buckets:

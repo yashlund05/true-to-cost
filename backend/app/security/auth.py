@@ -143,7 +143,9 @@ def is_session_revoked(revoked_at: str | datetime | None) -> bool:
     return revoked_at is not None and revoked_at != ""
 
 
-def validate_case_ownership(session_case_id: str | None, target_case_id: str | None) -> bool:
+def validate_case_ownership(
+    session_case_id: str | None, target_case_id: str | None
+) -> bool:
     """Verify explicit ownership binding between session `case_id` and requested `case_id`."""
     if not session_case_id or not target_case_id:
         return False

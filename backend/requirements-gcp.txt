@@ -1,0 +1,5 @@
+# Optional production GCP dependencies (mirrors backend/pyproject.toml [project.optional-dependencies].gcp)
+# Installed in Docker only when built with: --build-arg INSTALL_GCP=true
+# No test/dev dependencies are included.
+google-cloud-firestore>=2.19.0
+google-cloud-storage>=2.18.0

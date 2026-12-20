@@ -5,8 +5,6 @@ from __future__ import annotations
 from io import BytesIO
 
 import pytest
-from docx import Document
-
 from app.documents import export_draft_docx, export_draft_pdf
 from app.draft import (
     DraftBlockedError,
@@ -34,6 +32,7 @@ from app.schemas import (
     Statement,
     StatementTransaction,
 )
+from docx import Document
 
 
 def _sample_case(eligible: bool = False):
@@ -172,7 +171,9 @@ def test_draft_blocked_without_approval_or_unapproved_finding() -> None:
 
 
 def test_bank_grievance_draft_contains_only_approved_and_disclaimer() -> None:
-    extraction, analysis, _eligibility, findings, approval = _sample_case(eligible=False)
+    extraction, analysis, _eligibility, findings, approval = _sample_case(
+        eligible=False
+    )
     draft = generate_draft(
         case_id="case_test",
         draft_type=DraftType.bank_grievance,

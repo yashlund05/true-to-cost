@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 import pytest
-
 from app.config import clear_config_cache, get_config
 
 

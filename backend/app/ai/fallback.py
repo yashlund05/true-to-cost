@@ -66,7 +66,9 @@ def _mask_loan_ref(value: str | None) -> str | None:
     return f"XXXX-{value[-4:]}"
 
 
-def _build_source_ref(raw: dict[str, Any] | None, doc_type: DocumentType, fallback_doc_id: str) -> SourceRef | None:
+def _build_source_ref(
+    raw: dict[str, Any] | None, doc_type: DocumentType, fallback_doc_id: str
+) -> SourceRef | None:
     if not isinstance(raw, dict):
         return None
     doc_id = str(raw.get("doc_id") or raw.get("document_id") or fallback_doc_id)
@@ -91,7 +93,11 @@ def _build_source_ref(raw: dict[str, Any] | None, doc_type: DocumentType, fallba
     else:
         bbox = None
     confidence = raw.get("confidence")
-    if isinstance(confidence, (int, float)) and not isinstance(confidence, bool) and 0.0 <= float(confidence) <= 1.0:
+    if (
+        isinstance(confidence, (int, float))
+        and not isinstance(confidence, bool)
+        and 0.0 <= float(confidence) <= 1.0
+    ):
         confidence = float(confidence)
     else:
         confidence = None
@@ -105,7 +111,9 @@ def _build_source_ref(raw: dict[str, Any] | None, doc_type: DocumentType, fallba
     )
 
 
-def _map_golden_to_extraction(golden: dict[str, Any], *, fallback_reason: str) -> Extraction:
+def _map_golden_to_extraction(
+    golden: dict[str, Any], *, fallback_reason: str
+) -> Extraction:
     extracted = golden.get("extracted", {})
     raw_kfs = extracted.get("kfs", {})
     raw_stmt = extracted.get("statement", {})
@@ -155,7 +163,8 @@ def _map_golden_to_extraction(golden: dict[str, Any], *, fallback_reason: str) -
         lender_name=raw_kfs.get("lender_name"),
         borrower_name=raw_kfs.get("borrower_name"),
         loan_account_masked=_mask_loan_ref(raw_kfs.get("loan_account_no")),
-        principal_amount_inr=raw_kfs.get("principal_amount_inr") or raw_kfs.get("principal_inr"),
+        principal_amount_inr=raw_kfs.get("principal_amount_inr")
+        or raw_kfs.get("principal_inr"),
         net_disbursed_amount_inr=raw_kfs.get("net_disbursed_kfs_inr"),
         tenure_months=raw_kfs.get("tenure_months"),
         interest_rate_pct=raw_kfs.get("interest_rate_annual_pct"),
@@ -190,16 +199,22 @@ def _map_golden_to_extraction(golden: dict[str, Any], *, fallback_reason: str) -
         )
 
     for debit in raw_stmt.get("undisclosed_debits", []):
-        ref = _build_source_ref(debit.get("source_ref"), DocumentType.statement, "doc-statement")
+        ref = _build_source_ref(
+            debit.get("source_ref"), DocumentType.statement, "doc-statement"
+        )
         if ref:
             stmt_refs.append(ref)
         transactions.append(
             StatementTransaction(
                 tx_date=str(debit.get("date") or ""),
-                description=str(debit.get("description") or debit.get("label") or "Charge"),
+                description=str(
+                    debit.get("description") or debit.get("label") or "Charge"
+                ),
                 debit_inr=float(debit.get("amount_inr") or 0.0),
                 credit_inr=0.0,
-                category="undisclosed_charge" if not debit.get("kfs_disclosed", False) else "disclosed_fee",
+                category="undisclosed_charge"
+                if not debit.get("kfs_disclosed", False)
+                else "disclosed_fee",
                 is_suspicious_charge=not bool(debit.get("kfs_disclosed", False)),
                 source_ref=ref,
             )
@@ -220,13 +235,17 @@ def _map_golden_to_extraction(golden: dict[str, Any], *, fallback_reason: str) -
     claims: list[MarketingClaim] = []
     shot_refs: list[SourceRef] = []
     for item in raw_shot.get("marketing_claims", []):
-        ref = _build_source_ref(item.get("source_ref"), DocumentType.screenshot, "doc-screenshot")
+        ref = _build_source_ref(
+            item.get("source_ref"), DocumentType.screenshot, "doc-screenshot"
+        )
         if ref:
             shot_refs.append(ref)
         claims.append(
             MarketingClaim(
                 claim_text=str(item.get("quote") or ""),
-                claim_category="zero_hidden_charges" if "hidden" in str(item.get("quote") or "").lower() else "other",
+                claim_category="zero_hidden_charges"
+                if "hidden" in str(item.get("quote") or "").lower()
+                else "other",
                 timestamp_text=raw_shot.get("captured_date"),
                 source_ref=ref,
             )

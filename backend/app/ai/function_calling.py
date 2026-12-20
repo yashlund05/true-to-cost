@@ -131,10 +131,14 @@ def _canonical_args_snapshot(
 ) -> dict[str, Any]:
     return {
         "case_id": case_id,
-        "principal_amount": float(principal_amount) if principal_amount is not None else None,
+        "principal_amount": float(principal_amount)
+        if principal_amount is not None
+        else None,
         "upfront_fees_inr": float(upfront_fees_inr),
         "net_disbursed_amount": float(net_disbursed_amount),
-        "disclosed_apr_percent": float(disclosed_apr_pct) if disclosed_apr_pct is not None else None,
+        "disclosed_apr_percent": float(disclosed_apr_pct)
+        if disclosed_apr_pct is not None
+        else None,
         "cash_flows": list(cash_flows),
         "tenure_months": int(tenure_months),
         "tolerance": DEFAULT_TOLERANCE,
@@ -151,17 +155,28 @@ def _numbers_close(a: Any, b: Any, tol: float = _NUMERIC_CMP_TOL) -> bool:
     return math.isfinite(fa) and math.isfinite(fb) and abs(fa - fb) <= tol
 
 
-def _compare_model_args(model_args: dict[str, Any], canonical: dict[str, Any]) -> list[str]:
+def _compare_model_args(
+    model_args: dict[str, Any], canonical: dict[str, Any]
+) -> list[str]:
     """Compare model-supplied tool args against canonical backend inputs."""
     mismatches: list[str] = []
 
-    if "case_id" in model_args and str(model_args["case_id"]) != str(canonical["case_id"]):
+    if "case_id" in model_args and str(model_args["case_id"]) != str(
+        canonical["case_id"]
+    ):
         mismatches.append("case_id")
 
-    for numeric_key in ("principal_amount", "upfront_fees_inr", "net_disbursed_amount", "disclosed_apr_percent"):
+    for numeric_key in (
+        "principal_amount",
+        "upfront_fees_inr",
+        "net_disbursed_amount",
+        "disclosed_apr_percent",
+    ):
         if numeric_key in model_args and model_args[numeric_key] is not None:
             expected = canonical.get(numeric_key)
-            if expected is None or not _numbers_close(model_args[numeric_key], expected):
+            if expected is None or not _numbers_close(
+                model_args[numeric_key], expected
+            ):
                 mismatches.append(numeric_key)
 
     if (
@@ -184,7 +199,11 @@ def _compare_model_args(model_args: dict[str, Any], canonical: dict[str, Any]) -
     if "cash_flows" in model_args and model_args["cash_flows"] is not None:
         raw_cf = model_args["cash_flows"]
         expected_cf = canonical["cash_flows"]
-        if not isinstance(raw_cf, list) or len(raw_cf) != len(expected_cf) or any(not _numbers_close(a, b) for a, b in zip(raw_cf, expected_cf)):
+        if (
+            not isinstance(raw_cf, list)
+            or len(raw_cf) != len(expected_cf)
+            or any(not _numbers_close(a, b) for a, b in zip(raw_cf, expected_cf))
+        ):
             mismatches.append("cash_flows")
 
     return mismatches
@@ -214,7 +233,9 @@ def _extract_model_content(response: Any) -> Any | None:
     return None
 
 
-def _build_function_response_part(*, call_id: str, name: str, payload: dict[str, Any]) -> Any:
+def _build_function_response_part(
+    *, call_id: str, name: str, payload: dict[str, Any]
+) -> Any:
     """Build a FunctionResponse Part preserving the exact matching `call_id`."""
     from google.genai import types
 
@@ -263,7 +284,9 @@ def _format_tool_payload(
     }
 
 
-def _deterministic_summary(apr_result: APRResult, disclosed_apr_pct: float | None) -> str:
+def _deterministic_summary(
+    apr_result: APRResult, disclosed_apr_pct: float | None
+) -> str:
     eff = f"{apr_result.apr_effective_pct:.2f}%"
     nom = f"{apr_result.apr_nominal_pct:.2f}% nominal"
     base = (
@@ -278,7 +301,9 @@ def _deterministic_summary(apr_result: APRResult, disclosed_apr_pct: float | Non
 
 
 def _hash_canonical(canonical: dict[str, Any]) -> str:
-    encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8"
+    )
     return hashlib.sha256(encoded).hexdigest()
 
 
@@ -375,7 +400,9 @@ def run_compute_apr_roundtrip(
         principal_amount=principal_amount if principal_amount is not None else "null",
         upfront_fees_inr=upfront_fees_inr,
         net_disbursed_amount=net_disbursed_amount,
-        disclosed_apr_percent=disclosed_apr_pct if disclosed_apr_pct is not None else "null",
+        disclosed_apr_percent=disclosed_apr_pct
+        if disclosed_apr_pct is not None
+        else "null",
         tenure_months=tenure_months,
         cash_flows_json=canonical_flows,
     )

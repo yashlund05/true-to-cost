@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import json
 import logging
-import random
 import re
+import secrets
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,17 +25,28 @@ logger = logging.getLogger(__name__)
 
 _PROMPTS_DIR = Path(__file__).resolve().parents[1] / "prompts"
 _FENCED_BLOCK_RE = re.compile(r"```(?:text|json|markdown)?\s*\n(.*?)```", re.DOTALL)
-_JSON_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*\n?(.*?)\n?\s*```\s*$", re.DOTALL | re.IGNORECASE)
+_JSON_FENCE_RE = re.compile(
+    r"^\s*```(?:json)?\s*\n?(.*?)\n?\s*```\s*$", re.DOTALL | re.IGNORECASE
+)
 _TEMPLATE_VAR_RE = re.compile(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}")
 
 DEFAULT_MAX_RETRIES = 2
-_TRANSIENT_STATUS_TOKENS = ("429", "503", "504", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "DEADLINE_EXCEEDED")
+_TRANSIENT_STATUS_TOKENS = (
+    "429",
+    "503",
+    "504",
+    "RESOURCE_EXHAUSTED",
+    "UNAVAILABLE",
+    "DEADLINE_EXCEEDED",
+)
 
 
 class GeminiClientError(Exception):
     """Base error raised by GeminiClient."""
 
-    def __init__(self, reason: str, message: str, *, status_code: int | None = None) -> None:
+    def __init__(
+        self, reason: str, message: str, *, status_code: int | None = None
+    ) -> None:
         super().__init__(message)
         self.reason = reason
         self.message = message
@@ -95,7 +106,9 @@ def _extract_section_block(markdown: str, heading_keywords: tuple[str, ...]) -> 
     return ""
 
 
-def load_prompt_template(name: str, *, prompts_dir: Path | None = None) -> PromptTemplate:
+def load_prompt_template(
+    name: str, *, prompts_dir: Path | None = None
+) -> PromptTemplate:
     """Load a prompt template from ``backend/app/prompts/<name>.md``."""
     base_dir = prompts_dir or _PROMPTS_DIR
     filename = name if name.endswith(".md") else f"{name}.md"
@@ -121,7 +134,9 @@ def load_prompt_template(name: str, *, prompts_dir: Path | None = None) -> Promp
 def parse_json_response(raw_text: str | None) -> dict[str, Any]:
     """Parse a JSON object from Gemini's response text safely."""
     if not raw_text or not raw_text.strip():
-        raise GeminiMalformedResponseError("empty_response", "Gemini returned an empty response.")
+        raise GeminiMalformedResponseError(
+            "empty_response", "Gemini returned an empty response."
+        )
 
     cleaned = raw_text.strip()
     fence_match = _JSON_FENCE_RE.match(cleaned)
@@ -146,7 +161,9 @@ def parse_json_response(raw_text: str | None) -> dict[str, Any]:
 
 def _is_temperature_unsupported_error(exc: Exception) -> bool:
     text = str(exc).lower()
-    return "temperature" in text and ("not supported" in text or "unsupported" in text or "invalid" in text)
+    return "temperature" in text and (
+        "not supported" in text or "unsupported" in text or "invalid" in text
+    )
 
 
 def _classify_sdk_error(exc: Exception) -> tuple[str, int | None, bool]:
@@ -159,11 +176,23 @@ def _classify_sdk_error(exc: Exception) -> tuple[str, int | None, bool]:
     if not isinstance(status_code, int):
         status_code = None
 
-    if status_code == 429 or "RESOURCE_EXHAUSTED" in upper or "QUOTA" in upper or "RATE LIMIT" in upper:
+    if (
+        status_code == 429
+        or "RESOURCE_EXHAUSTED" in upper
+        or "QUOTA" in upper
+        or "RATE LIMIT" in upper
+    ):
         return "quota_exceeded", status_code or 429, True
-    if status_code == 504 or "TIMEOUT" in upper or "TIMED OUT" in upper or "DEADLINE_EXCEEDED" in upper:
+    if (
+        status_code == 504
+        or "TIMEOUT" in upper
+        or "TIMED OUT" in upper
+        or "DEADLINE_EXCEEDED" in upper
+    ):
         return "timeout", status_code or 504, True
-    if status_code == 503 or any(tok in upper for tok in ("UNAVAILABLE", "CONNECTION", "RESET")):
+    if status_code == 503 or any(
+        tok in upper for tok in ("UNAVAILABLE", "CONNECTION", "RESET")
+    ):
         return "service_unavailable", status_code or 503, True
     if any(tok in upper for tok in _TRANSIENT_STATUS_TOKENS):
         return "transient_error", status_code, True
@@ -330,7 +359,9 @@ class GeminiClient:
                 )
 
                 if retryable and attempt <= self._max_retries:
-                    backoff = (0.5 * (2 ** (attempt - 1))) + random.uniform(0.0, 0.25)
+                    backoff = (0.5 * (2 ** (attempt - 1))) + secrets.SystemRandom().uniform(
+                        0.0, 0.25
+                    )
                     time.sleep(backoff)
                     continue
 
@@ -378,7 +409,9 @@ class GeminiClient:
             if not repair_on_malformed:
                 raise
             repair_contents = [
-                contents if isinstance(contents, str) else "Return the extracted JSON object strictly.",
+                contents
+                if isinstance(contents, str)
+                else "Return the extracted JSON object strictly.",
                 "Your previous output was not valid JSON. Return ONLY a single valid JSON object with no markdown fences or commentary.",
             ]
             repair_response = self.generate_content(

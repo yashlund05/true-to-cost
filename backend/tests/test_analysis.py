@@ -9,7 +9,6 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-
 from app.analysis import run_analysis, run_analysis_full
 from app.config import AppConfig
 from app.schemas import (
@@ -51,7 +50,10 @@ def _load_golden_extraction() -> Extraction:
             emi_amount_inr=kfs_raw["emi_inr"],
             first_emi_date=kfs_raw["first_emi_date"],
             upfront_fees=[
-                FeeItem(label="Processing Fee", amount_inr=kfs_raw["disclosed_processing_fee_inr"])
+                FeeItem(
+                    label="Processing Fee",
+                    amount_inr=kfs_raw["disclosed_processing_fee_inr"],
+                )
             ],
             cooling_off_days=kfs_raw["cooling_off_days"],
             grievance_officer=f"{gro['name']} ({gro['email']}, {gro['phone']})",
@@ -126,7 +128,8 @@ def _load_cached_extraction_as_schema() -> Extraction:
             emi_amount_inr=kfs_r["emi"]["value"],
             first_emi_date=kfs_r["first_emi_date"]["value"],
             upfront_fees=[
-                FeeItem(label=f["name"], amount_inr=f["total_amount"]) for f in kfs_r["fees"]
+                FeeItem(label=f["name"], amount_inr=f["total_amount"])
+                for f in kfs_r["fees"]
             ],
             cooling_off_days=kfs_r["cooling_off_days"]["value"],
             grievance_officer=f"{gro['name']} ({gro['email']}, {gro['phone']})",
@@ -200,14 +203,18 @@ def test_run_analysis_cached_extraction_matches_meridian_debits() -> None:
     case = _make_case(_load_cached_extraction_as_schema())
     outcome = run_analysis_full(case, include_explainer=False)
 
-    assert outcome.analysis.total_undisclosed_charges_inr == pytest.approx(26720.0, abs=0.01)
+    assert outcome.analysis.total_undisclosed_charges_inr == pytest.approx(
+        26720.0, abs=0.01
+    )
     r1_findings = [f for f in outcome.findings if f.rule_id == "R1"]
     assert len(r1_findings) == 5  # Aligned with golden.json (5 Meridian debits)
 
 
 def test_cached_and_golden_r1_debit_sets_identical() -> None:
     """Regression test: fail loudly if cached_extraction.json drifts from golden.json."""
-    golden_outcome = run_analysis_full(_make_case(_load_golden_extraction()), include_explainer=False)
+    golden_outcome = run_analysis_full(
+        _make_case(_load_golden_extraction()), include_explainer=False
+    )
     cached_outcome = run_analysis_full(
         _make_case(_load_cached_extraction_as_schema()), include_explainer=False
     )
@@ -245,7 +252,9 @@ def test_run_analysis_explainer_failure_does_not_fail_analysis() -> None:
     assert outcome.tool_calls == []
     assert outcome.analysis.apr_nominal_pct == pytest.approx(18.82, abs=0.01)
     assert outcome.analysis.apr_effective_pct == pytest.approx(20.53, abs=0.01)
-    assert outcome.analysis.total_undisclosed_charges_inr == pytest.approx(26720.0, abs=0.01)
+    assert outcome.analysis.total_undisclosed_charges_inr == pytest.approx(
+        26720.0, abs=0.01
+    )
     assert len(outcome.findings) > 0
 
 

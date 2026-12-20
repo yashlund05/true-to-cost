@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
-
 from app.analysis import run_analysis_full
 from app.approvals import record_approval
 from app.audit import AuditLogger
@@ -27,7 +27,9 @@ from app.schemas import (
 )
 from app.store import InMemoryCaseStore
 
-_GOLDEN_PATH = Path(__file__).resolve().parents[2] / "data" / "synthetic" / "golden.json"
+_GOLDEN_PATH = (
+    Path(__file__).resolve().parents[2] / "data" / "synthetic" / "golden.json"
+)
 
 
 def _seed_golden_case() -> tuple[InMemoryCaseStore, AuditLogger, CaseRecord]:
@@ -68,7 +70,10 @@ def _seed_golden_case() -> tuple[InMemoryCaseStore, AuditLogger, CaseRecord]:
             emi_amount_inr=kfs_raw["emi_inr"],
             first_emi_date=kfs_raw["first_emi_date"],
             upfront_fees=[
-                FeeItem(label="Processing Fee", amount_inr=kfs_raw["disclosed_processing_fee_inr"])
+                FeeItem(
+                    label="Processing Fee",
+                    amount_inr=kfs_raw["disclosed_processing_fee_inr"],
+                )
             ],
             cooling_off_days=kfs_raw["cooling_off_days"],
             grievance_officer=f"{gro['name']} ({gro['email']}, {gro['phone']})",
@@ -124,6 +129,12 @@ def _seed_golden_case() -> tuple[InMemoryCaseStore, AuditLogger, CaseRecord]:
 
 
 def test_live_draft_golden_all_five_r1() -> None:
+    if os.getenv("RUN_LIVE_GEMINI_TESTS", "").strip().lower() not in {
+        "1",
+        "true",
+        "yes",
+    }:
+        pytest.skip("RUN_LIVE_GEMINI_TESTS is not enabled")
     cfg = get_config()
     if not cfg.gemini_configured:
         pytest.skip("GEMINI_API_KEY not set; skipping live draft test")
@@ -134,7 +145,13 @@ def test_live_draft_golden_all_five_r1() -> None:
     r1_all = [f for f in case.findings if f.rule_id == "R1"]
     assert len(r1_all) == 5
     for finding in r1_all:
-        record_approval(store, audit, case.case_id, finding_id=finding.finding_id, decision="approve")
+        record_approval(
+            store,
+            audit,
+            case.case_id,
+            finding_id=finding.finding_id,
+            decision="approve",
+        )
     loaded = store.get_case(case.case_id)
     assert loaded is not None
 
@@ -148,7 +165,14 @@ def test_live_draft_golden_all_five_r1() -> None:
     reason_codes = [
         n
         for n in result.notes
-        if n.startswith(("gemini_rejected:", "gemini_timeout", "gemini_error", "gemini_invalid_json"))
+        if n.startswith(
+            (
+                "gemini_rejected:",
+                "gemini_timeout",
+                "gemini_error",
+                "gemini_invalid_json",
+            )
+        )
     ]
     print(
         f"LIVE DRAFT: model={cfg.gemini_model_drafting} "

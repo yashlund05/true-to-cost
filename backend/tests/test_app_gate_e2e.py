@@ -18,12 +18,11 @@ Uses ``create_app()`` + ``TestClient`` with Sample Case A (no network, no Gemini
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.config import clear_config_cache
 from app.dependencies import reset_rate_limiter, set_store_for_tests
 from app.main import create_app
 from app.store import InMemoryCaseStore
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture()

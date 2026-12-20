@@ -19,6 +19,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from .config import get_config
+from .engine.dates import calculate_complaint_deadlines
 from .schemas import (
     APR_CONVENTION,
     MANDATORY_DISCLAIMER,
@@ -46,9 +47,18 @@ _PERCENT_RE = re.compile(r"([0-9]+(?:\.[0-9]+)?)\s*%")
 _ISO_DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 
 _FILED_CLAIM_PATTERNS = (
-    re.compile(r"\b(?:has been|have been|was|is)\s+(?:officially\s+)?filed\s+with\s+(?:the\s+)?rbi\b", re.IGNORECASE),
-    re.compile(r"\b(?:has been|have been|was|is)\s+(?:officially\s+)?submitted\s+to\s+(?:the\s+)?rbi\b", re.IGNORECASE),
-    re.compile(r"\bsuccessfully\s+filed\s+(?:with|on)\s+(?:the\s+)?(?:rbi|cms)\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:has been|have been|was|is)\s+(?:officially\s+)?filed\s+with\s+(?:the\s+)?rbi\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:has been|have been|was|is)\s+(?:officially\s+)?submitted\s+to\s+(?:the\s+)?rbi\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bsuccessfully\s+filed\s+(?:with|on)\s+(?:the\s+)?(?:rbi|cms)\b",
+        re.IGNORECASE,
+    ),
     re.compile(r"\bwe\s+have\s+filed\s+your\s+complaint\b", re.IGNORECASE),
 )
 
@@ -172,7 +182,8 @@ def _collect_allowed_values(
     if analysis.apr_variance_bps is not None:
         _add_pct(abs(analysis.apr_variance_bps) / 100.0)
     if analysis.apr_effective_pct is not None and (
-        analysis.disclosed_apr_effective_pct is not None or analysis.disclosed_apr_pct is not None
+        analysis.disclosed_apr_effective_pct is not None
+        or analysis.disclosed_apr_pct is not None
     ):
         base = (
             analysis.disclosed_apr_effective_pct
@@ -261,7 +272,9 @@ def validate_draft_traceability(
             continue
         rounded = round(num, 2)
         if not any(abs(rounded - allowed) <= 0.02 for allowed in allowed_percents):
-            violations.append(f"Untraced percentage/APR figure in draft: '{m.group(0)}'.")
+            violations.append(
+                f"Untraced percentage/APR figure in draft: '{m.group(0)}'."
+            )
 
     for m in _ISO_DATE_RE.finditer(body_markdown):
         dt_str = m.group(1)
@@ -299,7 +312,9 @@ def _filter_approved_findings(
             "At least one finding must be explicitly approved before drafting."
         )
     if not requested_finding_ids:
-        raise DraftBlockedError("Draft request must specify at least one approved finding ID.")
+        raise DraftBlockedError(
+            "Draft request must specify at least one approved finding ID."
+        )
 
     approved_set = set(approval.approved_finding_ids)
     by_id = {f.finding_id: f for f in all_findings}
@@ -339,8 +354,13 @@ def _dedupe_refs(findings: list[Finding]) -> list[SourceRef]:
 
 
 def _eligibility_banner(eligibility: EligibilityDecision) -> str:
-    if eligibility.draft_mode == DraftMode.READY_TO_FILE and eligibility.eligibility_status == EligibilityStatus.ELIGIBLE:
-        deadline = eligibility.relevant_dates.get("filing_deadline_date") or "[TO BE VERIFIED]"
+    if (
+        eligibility.draft_mode == DraftMode.READY_TO_FILE
+        and eligibility.eligibility_status == EligibilityStatus.ELIGIBLE
+    ):
+        deadline = (
+            eligibility.relevant_dates.get("filing_deadline_date") or "[TO BE VERIFIED]"
+        )
         return (
             f"> **READY-TO-FILE DRAFT (Eligibility: {eligibility.eligibility_status.value} — "
             "BASED ON BORROWER-ENTERED TIMELINE; VERIFY BEFORE SUBMISSION)**\n"
@@ -358,11 +378,21 @@ def _eligibility_banner(eligibility: EligibilityDecision) -> str:
 def _format_apr_summary_lines(analysis: Analysis) -> list[str]:
     lines: list[str] = []
     if analysis.apr_effective_pct is not None:
-        lines.append(f"- Calculated Effective APR (primary, RBI-compliant): **{analysis.apr_effective_pct:.2f}%**")
+        lines.append(
+            f"- Calculated Effective APR (primary, RBI-compliant): **{analysis.apr_effective_pct:.2f}%**"
+        )
     if analysis.disclosed_apr_effective_pct is not None:
-        lines.append(f"- KFS-basis Effective APR: **{analysis.disclosed_apr_effective_pct:.2f}%**")
+        lines.append(
+            f"- KFS-basis Effective APR: **{analysis.disclosed_apr_effective_pct:.2f}%**"
+        )
     elif analysis.disclosed_apr_pct is not None:
-        lines.append(f"- Disclosed APR (per KFS): **{analysis.disclosed_apr_pct:.2f}%**")
+        lines.append(
+            f"- Disclosed APR (per KFS): **{analysis.disclosed_apr_pct:.2f}%**"
+        )
+    if analysis.disclosed_apr_nominal_pct is not None:
+        lines.append(
+            f"- Disclosed APR (nominal, 12 x r_m — KFS comparison): {analysis.disclosed_apr_nominal_pct:.2f}%"
+        )
     if analysis.apr_nominal_pct is not None:
         lines.append(
             f"- Calculated APR (nominal, 12 x r_m — comparison only): {analysis.apr_nominal_pct:.2f}%"
@@ -384,7 +414,9 @@ def _build_bank_grievance_markdown(
     tone: str,
 ) -> tuple[str, str]:
     approved_total = sum(
-        f.amount_impact_inr for f in approved_findings if f.rule_id in {"R1", "R2"} and f.amount_impact_inr is not None
+        f.amount_impact_inr
+        for f in approved_findings
+        if f.rule_id in {"R1", "R2"} and f.amount_impact_inr is not None
     )
     subject = (
         f"Written Grievance — Request for Reconciliation of Loan Charges & APR "
@@ -415,23 +447,37 @@ def _build_bank_grievance_markdown(
     ]
 
     if extraction.kfs.principal_amount_inr is not None:
-        lines.append(f"- Sanctioned Principal: {_format_inr(extraction.kfs.principal_amount_inr)}")
+        lines.append(
+            f"- Sanctioned Principal: {_format_inr(extraction.kfs.principal_amount_inr)}"
+        )
     if analysis.net_disbursed_inr is not None:
-        lines.append(f"- Net Disbursed Amount (effective proceeds): {_format_inr(analysis.net_disbursed_inr)}")
+        lines.append(
+            f"- Net Disbursed Amount (effective proceeds): {_format_inr(analysis.net_disbursed_inr)}"
+        )
     if approved_total > 0:
-        lines.append(f"- Total Approved Disputed/Undisclosed Charges: **{_format_inr(approved_total)}**")
+        lines.append(
+            f"- Total Approved Disputed/Undisclosed Charges: **{_format_inr(approved_total)}**"
+        )
     lines.extend(_format_apr_summary_lines(analysis))
     lines.extend(["", "## Borrower-Approved Discrepancies for Review", ""])
 
     for idx, f in enumerate(approved_findings, start=1):
-        impact_str = f" | Amount: {_format_inr(f.amount_impact_inr)}" if f.amount_impact_inr is not None else ""
-        lines.append(f"{idx}. **{f.finding_id} — {f.title}** (Consent Status: `{f.consent_status.value}`{impact_str})")
+        impact_str = (
+            f" | Amount: {_format_inr(f.amount_impact_inr)}"
+            if f.amount_impact_inr is not None
+            else ""
+        )
+        lines.append(
+            f"{idx}. **{f.finding_id} — {f.title}** (Consent Status: `{f.consent_status.value}`{impact_str})"
+        )
         lines.append(f"   {f.summary}")
         if f.source_refs:
             ref = f.source_refs[0]
             page_info = f", page {ref.page}" if ref.page else ""
             quote_info = f' — "{ref.quote}"' if ref.quote else ""
-            lines.append(f"   *Source:* `{ref.doc_type.value}` (`{ref.document_id}`{page_info}){quote_info}")
+            lines.append(
+                f"   *Source:* `{ref.doc_type.value}` (`{ref.document_id}`{page_info}){quote_info}"
+            )
         lines.append("")
 
     lines.extend(
@@ -473,7 +519,9 @@ def _build_rbi_ombudsman_markdown(
     tone: str,
 ) -> tuple[str, str]:
     approved_total = sum(
-        f.amount_impact_inr for f in approved_findings if f.rule_id in {"R1", "R2"} and f.amount_impact_inr is not None
+        f.amount_impact_inr
+        for f in approved_findings
+        if f.rule_id in {"R1", "R2"} and f.amount_impact_inr is not None
     )
     subject = (
         f"Draft Complaint Preparation under RB-IOS, 2026 — {lender_name} "
@@ -509,23 +557,37 @@ def _build_rbi_ombudsman_markdown(
     ]
 
     if extraction.kfs.principal_amount_inr is not None:
-        lines.append(f"- Sanctioned Principal: {_format_inr(extraction.kfs.principal_amount_inr)}")
+        lines.append(
+            f"- Sanctioned Principal: {_format_inr(extraction.kfs.principal_amount_inr)}"
+        )
     if analysis.net_disbursed_inr is not None:
-        lines.append(f"- Net Disbursed Amount (effective proceeds): {_format_inr(analysis.net_disbursed_inr)}")
+        lines.append(
+            f"- Net Disbursed Amount (effective proceeds): {_format_inr(analysis.net_disbursed_inr)}"
+        )
     if approved_total > 0:
-        lines.append(f"- Total Approved Disputed/Undisclosed Charges: **{_format_inr(approved_total)}**")
+        lines.append(
+            f"- Total Approved Disputed/Undisclosed Charges: **{_format_inr(approved_total)}**"
+        )
     lines.extend(_format_apr_summary_lines(analysis))
     lines.extend(["", "## Summary of Borrower-Approved Discrepancies", ""])
 
     for idx, f in enumerate(approved_findings, start=1):
-        impact_str = f" | Amount: {_format_inr(f.amount_impact_inr)}" if f.amount_impact_inr is not None else ""
-        lines.append(f"{idx}. **{f.finding_id} — {f.title}** (Consent Status: `{f.consent_status.value}`{impact_str})")
+        impact_str = (
+            f" | Amount: {_format_inr(f.amount_impact_inr)}"
+            if f.amount_impact_inr is not None
+            else ""
+        )
+        lines.append(
+            f"{idx}. **{f.finding_id} — {f.title}** (Consent Status: `{f.consent_status.value}`{impact_str})"
+        )
         lines.append(f"   {f.summary}")
         if f.source_refs:
             ref = f.source_refs[0]
             page_info = f", page {ref.page}" if ref.page else ""
             quote_info = f' — "{ref.quote}"' if ref.quote else ""
-            lines.append(f"   *Source:* `{ref.doc_type.value}` (`{ref.document_id}`{page_info}){quote_info}")
+            lines.append(
+                f"   *Source:* `{ref.doc_type.value}` (`{ref.document_id}`{page_info}){quote_info}"
+            )
         lines.append("")
 
     lines.extend(
@@ -580,7 +642,10 @@ def generate_draft(
         approval=approval,
         analysis=analysis,
     )
-    assert approval is not None  # narrowed by _filter_approved_findings
+    if approval is None:
+        raise DraftBlockedError(
+            "Draft generation requires a persisted borrower approval record."
+        )
 
     effective_eligibility = eligibility or analysis.eligibility
     if isinstance(draft_date, date):
@@ -595,7 +660,9 @@ def generate_draft(
         or extraction.kfs.borrower_name
         or "[BORROWER NAME — TO BE FILLED BY BORROWER]"
     )
-    lender_name = extraction.kfs.lender_name or "[LENDER NAME — TO BE FILLED BY BORROWER]"
+    lender_name = (
+        extraction.kfs.lender_name or "[LENDER NAME — TO BE FILLED BY BORROWER]"
+    )
     masked_account_id = (
         extraction.kfs.loan_account_masked
         or extraction.statement.account_id_masked
@@ -662,6 +729,14 @@ def generate_draft(
             violations=violations,
         )
 
+    claimed_amount = _ZERO_D
+    for finding in approved_findings:
+        if finding.rule_id in DEBIT_LEVEL_RULES:
+            amount = _d_paise(finding.amount_impact_inr)
+            if amount is not None:
+                claimed_amount += amount
+    claimed_amount = claimed_amount.quantize(_PAISE_D, rounding=_ROUND_HALF_UP)
+
     return Draft(
         draft_id=f"drf_{uuid.uuid4().hex[:12]}",
         draft_type=draft_type,
@@ -670,6 +745,7 @@ def generate_draft(
         draft_mode=effective_eligibility.draft_mode,
         subject=subject,
         body_markdown=body_markdown,
+        claimed_amount=float(claimed_amount),
         approved_finding_ids=[f.finding_id for f in approved_findings],
         evidence_refs=_dedupe_refs(approved_findings),
         approval_id=approval.approval_id,
@@ -710,9 +786,9 @@ from .engine.cashflows import (
 from .engine.cashflows import (
     calculate_net_disbursed_amount as _calc_net_disbursed,
 )
-from .engine.dates import bank_deadline as compute_bank_deadline
+from .engine.dates import BANK_REPLY_WINDOW_DAYS as _BANK_REPLY_WINDOW_DAYS
+from .engine.dates import RBI_FILING_WINDOW_DAYS as _RBI_FILING_WINDOW_DAYS
 from .engine.dates import parse_iso_date as _parse_iso_date
-from .engine.dates import rbi_deadline as compute_rbi_deadline
 from .explain import verify_explanation_numbers as _verify_numbers
 from .mask import mask_text as _mask_text
 from .schemas import CaseRecord as _CaseRecord
@@ -742,10 +818,12 @@ LEGAL_REFS: dict[str, Any] = {
 }
 VERIFY_LEGAL_REF_NOTE = "verify_legal_reference: confirm RBI KFS wording before sending"
 
-PHASE6_MANDATORY_FOOTER = "Prepared with True-To-Cost. Not legal advice. No refund is promised."
+PHASE6_MANDATORY_FOOTER = (
+    "Prepared with True-To-Cost. Not legal advice. No refund is promised."
+)
 DEBIT_LEVEL_RULES: frozenset[str] = frozenset({"R1", "R2"})
-BANK_REPLY_WINDOW_DAYS = 30
-RBI_FILING_WINDOW_DAYS = 90
+BANK_REPLY_WINDOW_DAYS = _BANK_REPLY_WINDOW_DAYS
+RBI_FILING_WINDOW_DAYS = _RBI_FILING_WINDOW_DAYS
 DRAFT_TIMEOUT_SECONDS = 25.0
 DRAFT_TEMPERATURE = 0.2
 DRAFT_MAX_ATTEMPTS = 2  # initial call + 1 retry
@@ -848,7 +926,7 @@ def _d_paise(val: _Decimal | float | str | None) -> _Decimal | None:
         return None
     try:
         return _Decimal(str(val)).quantize(_PAISE_D, rounding=_ROUND_HALF_UP)
-    except Exception:  # noqa: BLE001 — invalid numeric string degrades to None
+    except (ArithmeticError, TypeError, ValueError):
         return None
 
 
@@ -901,7 +979,9 @@ _LETTER_DATE_MAX_DAYS = 731  # +/- ~2 years (accounts for leap years)
 _OTHER_DATE_MAX_DAYS = 3653  # +/- ~10 years
 
 
-def _clean_text_field(value: str | None, field_name: str, *, allow_newlines: bool = False) -> str | None:
+def _clean_text_field(
+    value: str | None, field_name: str, *, allow_newlines: bool = False
+) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str):
@@ -922,7 +1002,9 @@ def _clean_text_field(value: str | None, field_name: str, *, allow_newlines: boo
         return None
     cap = _BORROWER_CAPS[field_name]
     if len(cleaned) > cap:
-        raise InvalidBorrowerInputError(f"{field_name} must be at most {cap} characters.")
+        raise InvalidBorrowerInputError(
+            f"{field_name} must be at most {cap} characters."
+        )
     return cleaned
 
 
@@ -935,7 +1017,9 @@ def _validate_iso_date_field(
     if value is None:
         return None
     if not isinstance(value, str):
-        raise InvalidBorrowerInputError(f"{field_name} must be an ISO date string (YYYY-MM-DD).")
+        raise InvalidBorrowerInputError(
+            f"{field_name} must be an ISO date string (YYYY-MM-DD)."
+        )
     raw = _CONTROL_CHAR_RE.sub("", value).strip()
     if not raw:
         return None
@@ -964,8 +1048,12 @@ def validate_borrower_input(
 ) -> BorrowerInput:
     """Validate optional borrower details and dates without storing or logging PII."""
     clean_name = _clean_text_field(borrower_name, "borrower_name", allow_newlines=False)
-    clean_addr = _clean_text_field(borrower_address, "borrower_address", allow_newlines=True)
-    clean_contact = _clean_text_field(borrower_contact, "borrower_contact", allow_newlines=False)
+    clean_addr = _clean_text_field(
+        borrower_address, "borrower_address", allow_newlines=True
+    )
+    clean_contact = _clean_text_field(
+        borrower_contact, "borrower_contact", allow_newlines=False
+    )
     clean_letter_date = _validate_iso_date_field(
         letter_date, "letter_date", max_days_from_today=_LETTER_DATE_MAX_DAYS
     )
@@ -1014,16 +1102,14 @@ def _extract_full_description(
 ) -> str:
     """Resolve the full structured statement description for a debit-level finding."""
     for tx in statement_txs:
-        tx_quote = tx.source_ref.quote if (tx.source_ref and tx.source_ref.quote) else None
+        tx_quote = (
+            tx.source_ref.quote if (tx.source_ref and tx.source_ref.quote) else None
+        )
         if quote and tx_quote and _mask_text(tx_quote) == quote:
             return tx.description
     if finding.amount_impact_inr is not None:
         target_amt = _d_paise(finding.amount_impact_inr)
-        matches = [
-            tx
-            for tx in statement_txs
-            if _d_paise(tx.debit_inr) == target_amt
-        ]
+        matches = [tx for tx in statement_txs if _d_paise(tx.debit_inr) == target_amt]
         if len(matches) == 1:
             return matches[0].description
         if matches and finding.summary:
@@ -1033,7 +1119,9 @@ def _extract_full_description(
     if quote and "|" in quote:
         segments = [seg.strip() for seg in quote.split("|")]
         if len(segments) >= 3:
-            return f"{segments[1]} / {segments[2]}" if len(segments) >= 4 else segments[1]
+            return (
+                f"{segments[1]} / {segments[2]}" if len(segments) >= 4 else segments[1]
+            )
         if len(segments) >= 2:
             return segments[1]
     if "(" in finding.title and finding.title.endswith(")"):
@@ -1082,7 +1170,11 @@ def build_letter_facts(
     kfs = extraction.kfs if extraction else None
     statement = extraction.statement if extraction else None
 
-    lender_name = _mask_text(kfs.lender_name.strip()) if (kfs and kfs.lender_name) else "[LENDER_NAME]"
+    lender_name = (
+        _mask_text(kfs.lender_name.strip())
+        if (kfs and kfs.lender_name)
+        else "[LENDER_NAME]"
+    )
     gro_name = (
         _mask_text(kfs.grievance_officer.strip())
         if (kfs and kfs.grievance_officer and kfs.grievance_officer.strip())
@@ -1099,12 +1191,17 @@ def build_letter_facts(
         if not d.startswith("["):
             allowed_dates.add(d)
 
-    # Deadlines via engine/dates.py single source of truth
+    # Deadlines are calculated centrally by the pure date engine.
     if not f_date.startswith("["):
-        bank_deadline = compute_bank_deadline(f_date).isoformat()
+        deadlines = calculate_complaint_deadlines(
+            f_date,
+            None if r_date.startswith("[") else r_date,
+            response_window_days=BANK_REPLY_WINDOW_DAYS,
+            filing_window_days=RBI_FILING_WINDOW_DAYS,
+        )
+        bank_deadline = deadlines.bank_deadline.isoformat()
         allowed_dates.add(bank_deadline)
-        reply_input = None if r_date.startswith("[") else r_date
-        rbi_deadline = compute_rbi_deadline(f_date, reply_input).isoformat()
+        rbi_deadline = deadlines.rbi_deadline.isoformat()
         allowed_dates.add(rbi_deadline)
     else:
         bank_deadline = "[BANK_DEADLINE]"
@@ -1211,12 +1308,12 @@ def build_letter_facts(
     include_kfs_ref = False
     if disb_iso is not None:
         allowed_dates.add(disb_iso)
-        include_kfs_ref = _parse_iso_date(disb_iso) >= _parse_iso_date(LEGAL_REFS["KFS_EFFECTIVE_DATE"])
+        include_kfs_ref = _parse_iso_date(disb_iso) >= _parse_iso_date(
+            LEGAL_REFS["KFS_EFFECTIVE_DATE"]
+        )
 
     kfs_ref_text = (
-        LEGAL_REFS["KFS_INSTRUCTIONS"]
-        if include_kfs_ref
-        else LEGAL_REFS["KFS_GENERIC"]
+        LEGAL_REFS["KFS_INSTRUCTIONS"] if include_kfs_ref else LEGAL_REFS["KFS_GENERIC"]
     )
     if include_kfs_ref:
         notes.append(VERIFY_LEGAL_REF_NOTE)
@@ -1246,7 +1343,16 @@ def build_letter_facts(
         "[BORROWER_ADDRESS]",
         "[BORROWER_CONTACT]",
     ]
-    for maybe in (lender_name, gro_name, loan_last4, l_date, f_date, r_date, bank_deadline, rbi_deadline):
+    for maybe in (
+        lender_name,
+        gro_name,
+        loan_last4,
+        l_date,
+        f_date,
+        r_date,
+        bank_deadline,
+        rbi_deadline,
+    ):
         if maybe.startswith("[") and maybe not in placeholders:
             placeholders.append(maybe)
 
@@ -1296,7 +1402,10 @@ def _render_template_letters(facts: LetterFacts) -> tuple[str, str]:
     apr_line = (
         f"Based on the approved charges above, the nominal APR (IRR x 12) appears to move from "
         f"{facts.disclosed_apr_nominal_pct:.2f}% (disclosed) to {facts.true_apr_nominal_pct:.2f}%."
-        if (facts.disclosed_apr_nominal_pct is not None and facts.true_apr_nominal_pct is not None)
+        if (
+            facts.disclosed_apr_nominal_pct is not None
+            and facts.true_apr_nominal_pct is not None
+        )
         else (facts.apr_note or "APR figures are omitted for this subset.")
     )
     ref_line = (
@@ -1427,7 +1536,11 @@ def _validate_phase6_letters(
     combined_low = combined.lower()
     for uf in unapproved_findings:
         uf_title = (uf.title or "").strip().lower()
-        if len(uf_title) >= 12 and uf_title not in approved_titles and uf_title in combined_low:
+        if (
+            len(uf_title) >= 12
+            and uf_title not in approved_titles
+            and uf_title in combined_low
+        ):
             reasons.append("gemini_rejected:unapproved_leak")
             break
         if uf.rule_id in DEBIT_LEVEL_RULES and uf.amount_impact_inr is not None:
@@ -1446,7 +1559,9 @@ _CONTACT_SPLIT_RE = re.compile(r"[|;,\n]+")
 
 def _split_contact_items(contact: str) -> list[str]:
     """Split a contact string into clean individual items (never preserving ' | ')."""
-    items = [_ANY_WS_RE.sub(" ", part).strip() for part in _CONTACT_SPLIT_RE.split(contact)]
+    items = [
+        _ANY_WS_RE.sub(" ", part).strip() for part in _CONTACT_SPLIT_RE.split(contact)
+    ]
     return [item for item in items if item]
 
 
@@ -1467,7 +1582,11 @@ def _apply_borrower_substitution(
     if borrower.borrower_contact is not None:
         items = _split_contact_items(borrower.borrower_contact)
         if items:
-            contact_header = f"Contact:\n{chr(10).join(items)}" if len(items) > 1 else f"Contact: {items[0]}"
+            contact_header = (
+                f"Contact:\n{chr(10).join(items)}"
+                if len(items) > 1
+                else f"Contact: {items[0]}"
+            )
             contact_inline = " or ".join(items)
 
     # Order longer header match before bare token so single-pass substitution chooses cleanly.
@@ -1616,21 +1735,31 @@ def draft_letters(
         "rbi_deadline": facts.rbi_deadline,
         "claimed_amount_inr": f"{facts.claimed_amount:.2f}",
         "disclosed_apr_nominal_pct": (
-            f"{facts.disclosed_apr_nominal_pct:.2f}" if facts.disclosed_apr_nominal_pct is not None else None
+            f"{facts.disclosed_apr_nominal_pct:.2f}"
+            if facts.disclosed_apr_nominal_pct is not None
+            else None
         ),
         "true_apr_nominal_pct": (
-            f"{facts.true_apr_nominal_pct:.2f}" if facts.true_apr_nominal_pct is not None else None
+            f"{facts.true_apr_nominal_pct:.2f}"
+            if facts.true_apr_nominal_pct is not None
+            else None
         ),
         "apr_note": facts.apr_note,
         "kfs_reference_text": facts.kfs_reference_text,
         "rb_ios_reference_text": facts.rb_ios_reference_text,
         "approved_findings": [
             {
-                "title": _sanitize_untrusted(it.charge_name if it.is_debit_level else it.title),
+                "title": _sanitize_untrusted(
+                    it.charge_name if it.is_debit_level else it.title
+                ),
                 "charge_name": _sanitize_untrusted(it.charge_name),
                 "date": it.charge_date,
-                "amount_inr": f"{it.amount_inr:.2f}" if (it.is_debit_level and it.amount_inr is not None) else None,
-                "source_quote": _sanitize_untrusted(it.source_quote) if it.source_quote else None,
+                "amount_inr": f"{it.amount_inr:.2f}"
+                if (it.is_debit_level and it.amount_inr is not None)
+                else None,
+                "source_quote": _sanitize_untrusted(it.source_quote)
+                if it.source_quote
+                else None,
             }
             for it in facts.approved_findings
         ],
@@ -1647,7 +1776,9 @@ def draft_letters(
         from google import genai
         from google.genai import types
 
-        genai_client = client if client is not None else genai.Client(api_key=cfg.gemini_api_key)
+        genai_client = (
+            client if client is not None else genai.Client(api_key=cfg.gemini_api_key)
+        )
         gen_cfg = types.GenerateContentConfig(
             system_instruction=_PHASE6_SYSTEM_INSTRUCTION,
             temperature=DRAFT_TEMPERATURE,
@@ -1701,7 +1832,9 @@ def draft_letters(
 
         # Guards run BEFORE borrower detail substitution so untrusted user values
         # never break the guard or get checked as model output.
-        reason_codes = _validate_phase6_letters(bank_guarded, rbi_guarded, facts, unapproved)
+        reason_codes = _validate_phase6_letters(
+            bank_guarded, rbi_guarded, facts, unapproved
+        )
         if reason_codes:
             return _use_template(reason_codes)
 

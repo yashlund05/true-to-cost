@@ -95,7 +95,9 @@ def compute_analysis_hash(analysis: Analysis, findings: Sequence[Finding]) -> st
             key=lambda item: item["finding_id"],
         ),
     }
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    encoded = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode()
     return hashlib.sha256(encoded).hexdigest()
 
 

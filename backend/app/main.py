@@ -20,6 +20,7 @@ Plus:
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -82,8 +83,11 @@ from app.schemas import (
     UploadDocumentsResponse,
 )
 from app.security.rate_limit import MultiTierRateLimiter
+from app.security.redaction import redact_text
 from app.services.case_service import CaseService
 from app.store import CaseStore, StorageBackendError
+
+logger = logging.getLogger(__name__)
 
 
 def _request_id(request: Request) -> str:
@@ -106,7 +110,9 @@ def _error_response(
             request_id=_request_id(request),
         )
     )
-    return JSONResponse(status_code=status_code, content=envelope.model_dump(), headers=headers)
+    return JSONResponse(
+        status_code=status_code, content=envelope.model_dump(), headers=headers
+    )
 
 
 def _set_session_cookie(response: Response, token: str, config: AppConfig) -> None:
@@ -178,6 +184,9 @@ def create_app() -> FastAPI:
         allow_headers=["Content-Type", "Authorization", "X-Case-Session"],
     )
 
+    # This inline route set is the sole production API implementation. The
+    # legacy modules under app.routes are intentionally not mounted because
+    # mounting them would create duplicate handlers with different contracts.
     # ------------------------------------------------------------------
     # Exception Handlers (Standard ErrorEnvelope, zero leaked traces)
     # ------------------------------------------------------------------
@@ -187,15 +196,23 @@ def create_app() -> FastAPI:
         if isinstance(exc.detail, dict):
             code = str(exc.detail.get("code", f"HTTP_{exc.status_code}"))
             message = str(exc.detail.get("message", "Request failed."))
-            details = exc.detail.get("details") if isinstance(exc.detail.get("details"), dict) else {}
+            details = (
+                exc.detail.get("details")
+                if isinstance(exc.detail.get("details"), dict)
+                else {}
+            )
         else:
             code = f"HTTP_{exc.status_code}"
             message = str(exc.detail)
             details = {}
-        return _error_response(exc.status_code, code, message, request, details, headers=exc.headers)
+        return _error_response(
+            exc.status_code, code, message, request, details, headers=exc.headers
+        )
 
     @app.exception_handler(RequestValidationError)
-    async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    async def validation_exception_handler(
+        request: Request, exc: RequestValidationError
+    ):
         return _error_response(
             422,
             "VALIDATION_ERROR",
@@ -224,6 +241,13 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception):
+        logger.error(
+            "unhandled_request_error request_id=%s method=%s path=%s error=%s",
+            _request_id(request),
+            request.method,
+            request.url.path,
+            redact_text(str(exc))[:240],
+        )
         return _error_response(
             500,
             "INTERNAL_ERROR",
@@ -250,7 +274,9 @@ def create_app() -> FastAPI:
             demo_fallback_enabled=cfg.demo_fallback_enabled,
         )
 
-    @app.post("/api/cases", response_model=CreateCaseResponse, status_code=201, tags=["cases"])
+    @app.post(
+        "/api/cases", response_model=CreateCaseResponse, status_code=201, tags=["cases"]
+    )
     def create_case(
         request: Request,
         response: Response,
@@ -277,7 +303,12 @@ def create_app() -> FastAPI:
             expires_at=expires_at,
         )
 
-    @app.post("/api/sample", response_model=SampleCaseResponse, status_code=201, tags=["cases"])
+    @app.post(
+        "/api/sample",
+        response_model=SampleCaseResponse,
+        status_code=201,
+        tags=["cases"],
+    )
     def load_sample(
         request: Request,
         response: Response,
@@ -305,7 +336,9 @@ def create_app() -> FastAPI:
     @app.get("/api/cases/{case_id}", response_model=CaseDetailResponse, tags=["cases"])
     def get_case(
         case_id: str,
-        auth: Annotated[tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)],
+        auth: Annotated[
+            tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)
+        ],
         store: Annotated[CaseStore, Depends(get_store)],
     ) -> CaseDetailResponse:
         case, _ = auth
@@ -337,15 +370,22 @@ def create_app() -> FastAPI:
     async def upload_documents(
         case_id: str,
         request: Request,
-        auth: Annotated[tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)],
+        auth: Annotated[
+            tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)
+        ],
         cfg: Annotated[AppConfig, Depends(get_app_config)],
         svc: Annotated[CaseService, Depends(_get_case_service)],
         limiter: Annotated[MultiTierRateLimiter, Depends(get_rate_limiter)],
-        file: Annotated[list[UploadFile], File()],
-        doc_type: Annotated[list[DocumentType], Form()],
+        file: Annotated[list[UploadFile], File(...)],
+        doc_type: Annotated[list[DocumentType], Form(...)],
     ) -> UploadDocumentsResponse:
         case, session = auth
-        enforce_rate_limit(request, "upload", limiter, session_key=token_hash_prefix(session.token_hash))
+        enforce_rate_limit(
+            request,
+            "upload",
+            limiter,
+            session_key=token_hash_prefix(session.token_hash),
+        )
         if len(doc_type) == 1 and len(file) > 1:
             types = [doc_type[0]] * len(file)
         elif len(doc_type) == len(file):
@@ -372,17 +412,25 @@ def create_app() -> FastAPI:
             documents=[_doc_to_response(d) for d in uploaded],
         )
 
-    @app.post("/api/cases/{case_id}/extract", response_model=ExtractResponse, tags=["pipeline"])
+    @app.post(
+        "/api/cases/{case_id}/extract",
+        response_model=ExtractResponse,
+        tags=["pipeline"],
+    )
     def extract_documents(
         case_id: str,
         request: Request,
-        auth: Annotated[tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)],
+        auth: Annotated[
+            tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)
+        ],
         svc: Annotated[CaseService, Depends(_get_case_service)],
         limiter: Annotated[MultiTierRateLimiter, Depends(get_rate_limiter)],
         payload: ExtractRequest | None = None,
     ) -> ExtractResponse:
         case, session = auth
-        enforce_rate_limit(request, "ai", limiter, session_key=token_hash_prefix(session.token_hash))
+        enforce_rate_limit(
+            request, "ai", limiter, session_key=token_hash_prefix(session.token_hash)
+        )
         req = payload or ExtractRequest()
         updated_case, extraction, warnings, elapsed_ms = svc.extract_case(
             case=case,
@@ -399,11 +447,17 @@ def create_app() -> FastAPI:
             elapsed_ms=elapsed_ms,
         )
 
-    @app.patch("/api/cases/{case_id}/extraction", response_model=PatchExtractionResponse, tags=["pipeline"])
+    @app.patch(
+        "/api/cases/{case_id}/extraction",
+        response_model=PatchExtractionResponse,
+        tags=["pipeline"],
+    )
     def patch_extraction(
         case_id: str,
         payload: PatchExtractionRequest,
-        auth: Annotated[tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)],
+        auth: Annotated[
+            tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)
+        ],
         svc: Annotated[CaseService, Depends(_get_case_service)],
     ) -> PatchExtractionResponse:
         case, session = auth
@@ -433,17 +487,25 @@ def create_app() -> FastAPI:
             modified_fields=modified_fields,
         )
 
-    @app.post("/api/cases/{case_id}/analyze", response_model=AnalyzeResponse, tags=["pipeline"])
+    @app.post(
+        "/api/cases/{case_id}/analyze",
+        response_model=AnalyzeResponse,
+        tags=["pipeline"],
+    )
     def analyze_case(
         case_id: str,
         request: Request,
-        auth: Annotated[tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)],
+        auth: Annotated[
+            tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)
+        ],
         svc: Annotated[CaseService, Depends(_get_case_service)],
         limiter: Annotated[MultiTierRateLimiter, Depends(get_rate_limiter)],
         payload: AnalyzeRequest | None = None,
     ) -> AnalyzeResponse:
         case, session = auth
-        enforce_rate_limit(request, "ai", limiter, session_key=token_hash_prefix(session.token_hash))
+        enforce_rate_limit(
+            request, "ai", limiter, session_key=token_hash_prefix(session.token_hash)
+        )
         req = payload or AnalyzeRequest()
         updated_case, analysis, findings, traces = svc.analyze_case(
             case=case,
@@ -460,11 +522,34 @@ def create_app() -> FastAPI:
             tool_call_traces=traces,
         )
 
-    @app.post("/api/cases/{case_id}/approvals", response_model=ApproveResponse, tags=["pipeline"])
+    @app.get("/api/cases/{case_id}/audit", tags=["audit"])
+    def get_case_audit(
+        case_id: str,
+        auth: Annotated[
+            tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)
+        ],
+    ) -> dict[str, object]:
+        """Return an authenticated case's append-only audit history and chain status."""
+        case, _ = auth
+        chain_valid, error = verify_audit_chain(case.audit_events)
+        return {
+            "case_id": case_id,
+            "events": [event.model_dump(mode="json") for event in case.audit_events],
+            "chain_valid": chain_valid,
+            "error": error,
+        }
+
+    @app.post(
+        "/api/cases/{case_id}/approvals",
+        response_model=ApproveResponse,
+        tags=["pipeline"],
+    )
     def approve_findings(
         case_id: str,
         payload: ApproveRequest,
-        auth: Annotated[tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)],
+        auth: Annotated[
+            tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)
+        ],
         svc: Annotated[CaseService, Depends(_get_case_service)],
     ) -> ApproveResponse:
         case, session = auth
@@ -482,17 +567,26 @@ def create_app() -> FastAPI:
             approval=approval,
         )
 
-    @app.post("/api/cases/{case_id}/draft", response_model=DraftResponse, status_code=201, tags=["pipeline"])
+    @app.post(
+        "/api/cases/{case_id}/draft",
+        response_model=DraftResponse,
+        status_code=201,
+        tags=["pipeline"],
+    )
     def generate_case_draft(
         case_id: str,
         request: Request,
         payload: DraftRequest,
-        auth: Annotated[tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)],
+        auth: Annotated[
+            tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)
+        ],
         svc: Annotated[CaseService, Depends(_get_case_service)],
         limiter: Annotated[MultiTierRateLimiter, Depends(get_rate_limiter)],
     ) -> DraftResponse:
         case, session = auth
-        enforce_rate_limit(request, "ai", limiter, session_key=token_hash_prefix(session.token_hash))
+        enforce_rate_limit(
+            request, "ai", limiter, session_key=token_hash_prefix(session.token_hash)
+        )
         updated_case, draft = svc.draft_complaint(
             case=case,
             session=session,
@@ -515,12 +609,16 @@ def create_app() -> FastAPI:
     def download_draft(
         case_id: str,
         draft_id: str,
-        auth: Annotated[tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)],
+        auth: Annotated[
+            tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)
+        ],
         svc: Annotated[CaseService, Depends(_get_case_service)],
         format: str = Query(default="pdf", pattern="^(pdf|docx)$"),
     ) -> Response:
         case, _ = auth
-        data, media_type, filename = svc.export_draft_file(case=case, draft_id=draft_id, fmt=format)
+        data, media_type, filename = svc.export_draft_file(
+            case=case, draft_id=draft_id, fmt=format
+        )
         return Response(
             content=data,
             media_type=media_type,
@@ -531,7 +629,9 @@ def create_app() -> FastAPI:
     def revoke_case_session(
         case_id: str,
         response: Response,
-        auth: Annotated[tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)],
+        auth: Annotated[
+            tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)
+        ],
         store: Annotated[CaseStore, Depends(get_store)],
         audit: Annotated[AuditLogger, Depends(get_audit_logger)],
         cfg: Annotated[AppConfig, Depends(get_app_config)],
@@ -549,20 +649,6 @@ def create_app() -> FastAPI:
         response.delete_cookie(cfg.session_cookie_name)
         return {"status": "revoked", "case_id": case_id}
 
-    @app.get("/api/cases/{case_id}/audit", tags=["audit"])
-    def get_case_audit(
-        case_id: str,
-        auth: Annotated[tuple[CaseRecord, CaseSession], Depends(authenticate_case_owner)],
-    ) -> dict[str, object]:
-        case, _ = auth
-        chain_valid, error = verify_audit_chain(case.audit_events)
-        return {
-            "case_id": case.case_id,
-            "events": [e.model_dump(mode="json") for e in case.audit_events],
-            "chain_valid": chain_valid,
-            "error": error,
-        }
-
     # ------------------------------------------------------------------
     # Static SPA Serving (Cloud Run single-container deployment)
     # ------------------------------------------------------------------
@@ -575,7 +661,11 @@ def create_app() -> FastAPI:
             if full_path == "api" or full_path.startswith("api/"):
                 raise HTTPException(
                     status_code=404,
-                    detail={"code": "NOT_FOUND", "message": "API endpoint not found.", "details": {}},
+                    detail={
+                        "code": "NOT_FOUND",
+                        "message": "API endpoint not found.",
+                        "details": {},
+                    },
                 )
             resolved_static = static_dir.resolve()
             candidate = (static_dir / full_path).resolve()

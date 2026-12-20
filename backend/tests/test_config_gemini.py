@@ -6,11 +6,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.config import AppConfig, clear_config_cache
 from app.dependencies import init_store
 from app.main import create_app
+from fastapi.testclient import TestClient
 
 _MINIMAL_PDF = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
 _DUMMY_KEY = "test-placeholder-not-real-key"

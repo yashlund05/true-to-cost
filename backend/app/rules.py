@@ -51,11 +51,26 @@ HIGH_R4_THRESHOLD_PP = Decimal("1.00")
 # KFS disclosed fee items and bank statement debits.
 _FEE_CATEGORY_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("processing", ("processing", "proc fee", "origination")),
-    ("documentation", ("documentation", "doc fee", "doc file", "file fee", "file charge")),
-    ("insurance", ("insurance", "credit shield", "credit protect", "shieldguard", "ins")),
-    ("platform_tech", ("platform", "tech fee", "facilitation", "convenience", "app fee")),
-    ("legal_verification", ("legal", "verification", "field check", "valuation", "inspection")),
-    ("mandate_admin", ("mandate", "admin", "ecs", "nach setup", "administrative", "setup charge")),
+    (
+        "documentation",
+        ("documentation", "doc fee", "doc file", "file fee", "file charge"),
+    ),
+    (
+        "insurance",
+        ("insurance", "credit shield", "credit protect", "shieldguard", "ins"),
+    ),
+    (
+        "platform_tech",
+        ("platform", "tech fee", "facilitation", "convenience", "app fee"),
+    ),
+    (
+        "legal_verification",
+        ("legal", "verification", "field check", "valuation", "inspection"),
+    ),
+    (
+        "mandate_admin",
+        ("mandate", "admin", "ecs", "nach setup", "administrative", "setup charge"),
+    ),
     ("stamp_duty", ("stamp duty", "franking")),
     ("gst", ("gst", "cgst", "sgst", "igst")),
 )
@@ -80,7 +95,9 @@ _ZERO_PROCESSING_PATTERNS = (
     re.compile(r"\b0%\s+processing\s+fee\b", re.IGNORECASE),
 )
 _APR_PROMISE_PATTERNS = (
-    re.compile(r"(\d+(?:\.\d+)?)\s*%\s*(?:p\.?a\.?\s*)?(?:apr|all[- ]inclusive)", re.IGNORECASE),
+    re.compile(
+        r"(\d+(?:\.\d+)?)\s*%\s*(?:p\.?a\.?\s*)?(?:apr|all[- ]inclusive)", re.IGNORECASE
+    ),
 )
 
 
@@ -165,7 +182,9 @@ def _is_refund_or_reversal(tx: StatementTransaction) -> bool:
     if cat_norm in {"refund", "reversal"}:
         return True
     desc_norm = normalize_fee_name(tx.description)
-    return credit > _ZERO and any(_contains_phrase(desc_norm, kw) for kw in _REFUND_KEYWORDS)
+    return credit > _ZERO and any(
+        _contains_phrase(desc_norm, kw) for kw in _REFUND_KEYWORDS
+    )
 
 
 def _is_gst_lead_line(desc_norm: str) -> bool:
@@ -173,7 +192,11 @@ def _is_gst_lead_line(desc_norm: str) -> bool:
     tokens = desc_norm.split()
     return bool(tokens) and (
         tokens[0] in _GST_KEYWORDS
-        or (len(tokens) >= 2 and tokens[1] in _GST_KEYWORDS and tokens[0] in {"nach", "ach", "dr", "ecs"})
+        or (
+            len(tokens) >= 2
+            and tokens[1] in _GST_KEYWORDS
+            and tokens[0] in {"nach", "ach", "dr", "ecs"}
+        )
     )
 
 
@@ -194,7 +217,9 @@ def _is_gst_for_disclosed_fee(
             continue
         fee_norm = normalize_fee_name(fee.label)
         if fee_norm and _contains_phrase(desc_norm, fee_norm):
-            max_gst = (fee_amt * Decimal("0.28")).quantize(_PAISE, rounding=ROUND_HALF_UP) + Decimal("1.00")
+            max_gst = (fee_amt * Decimal("0.28")).quantize(
+                _PAISE, rounding=ROUND_HALF_UP
+            ) + Decimal("1.00")
             return tx_amt <= max_gst
     return False
 
@@ -283,9 +308,13 @@ def _normalize_consent_override(
 
 def _consent_phrase(status: ConsentStatus) -> str:
     if status == ConsentStatus.CONFIRMED:
-        return "Explicit consent record is present in the uploaded documents (CONFIRMED)."
+        return (
+            "Explicit consent record is present in the uploaded documents (CONFIRMED)."
+        )
     if status == ConsentStatus.DISPUTED:
-        return "The borrower has marked this charge as disputed/unauthorized (DISPUTED)."
+        return (
+            "The borrower has marked this charge as disputed/unauthorized (DISPUTED)."
+        )
     if status == ConsentStatus.UNKNOWN:
         return (
             "Uploaded documents are insufficient or ambiguous to verify whether explicit "
@@ -326,8 +355,16 @@ def _compute_apr_comparison(
     kfs = extraction.kfs
     disclosed_eff = _to_decimal_raw(disclosed_apr_effective_pct)
     disclosed_nom: Decimal | None = None
-    actual_eff = _to_decimal_raw(actual_apr_result.apr_effective_pct) if actual_apr_result else None
-    actual_nom = _to_decimal_raw(actual_apr_result.apr_nominal_pct) if actual_apr_result else None
+    actual_eff = (
+        _to_decimal_raw(actual_apr_result.apr_effective_pct)
+        if actual_apr_result
+        else None
+    )
+    actual_nom = (
+        _to_decimal_raw(actual_apr_result.apr_nominal_pct)
+        if actual_apr_result
+        else None
+    )
 
     if kfs.principal_amount_inr and kfs.emi_amount_inr and kfs.tenure_months:
         upfront_amounts = [f.amount_inr for f in kfs.upfront_fees]
@@ -335,8 +372,11 @@ def _compute_apr_comparison(
         try:
             kfs_net = (
                 kfs.net_disbursed_amount_inr
-                if kfs.net_disbursed_amount_inr is not None and kfs.net_disbursed_amount_inr > 0
-                else calculate_net_disbursed_amount(kfs.principal_amount_inr, upfront_amounts)
+                if kfs.net_disbursed_amount_inr is not None
+                and kfs.net_disbursed_amount_inr > 0
+                else calculate_net_disbursed_amount(
+                    kfs.principal_amount_inr, upfront_amounts
+                )
             )
             if disclosed_eff is None:
                 kfs_flows = build_cash_flows(
@@ -468,11 +508,16 @@ def evaluate_rules(
                     refs.append(matched_kfs_fee.source_ref)
                 consent_status = _normalize_consent_override(consent_overrides, tx, idx)
                 severity = (
-                    FindingSeverity.HIGH if excess >= HIGH_R2_R5_THRESHOLD_INR else FindingSeverity.MEDIUM
+                    FindingSeverity.HIGH
+                    if excess >= HIGH_R2_R5_THRESHOLD_INR
+                    else FindingSeverity.MEDIUM
                 )
                 r2_findings.append(
                     Finding(
-                        finding_id=_stable_finding_id("R2", f"{source_key}|{normalize_fee_name(matched_kfs_fee.label)}"),
+                        finding_id=_stable_finding_id(
+                            "R2",
+                            f"{source_key}|{normalize_fee_name(matched_kfs_fee.label)}",
+                        ),
                         case_id=case_id,
                         analysis_version=analysis_version,
                         rule_id="R2",
@@ -497,7 +542,9 @@ def evaluate_rules(
             # R1: Statement debit absent from KFS fees
             consent_status = _normalize_consent_override(consent_overrides, tx, idx)
             severity = (
-                FindingSeverity.HIGH if tx_debit >= HIGH_R1_THRESHOLD_INR else FindingSeverity.MEDIUM
+                FindingSeverity.HIGH
+                if tx_debit >= HIGH_R1_THRESHOLD_INR
+                else FindingSeverity.MEDIUM
             )
             r1_findings.append(
                 Finding(
@@ -526,7 +573,9 @@ def evaluate_rules(
     findings.extend(r1_findings)
     findings.extend(r2_findings)
 
-    undisclosed_total = _to_decimal(compute_total_undisclosed_charges(findings)) or _ZERO
+    undisclosed_total = (
+        _to_decimal(compute_total_undisclosed_charges(findings)) or _ZERO
+    )
 
     # ------------------------------------------------------------------
     # R4: Calculated effective APR differs from disclosed effective APR > 0.5 pp
@@ -543,7 +592,9 @@ def evaluate_rules(
     if disclosed_eff is not None and actual_eff is not None:
         gap_pp = actual_eff - disclosed_eff
         if abs(gap_pp) > APR_DISCREPANCY_THRESHOLD_PP:
-            gap_bps = int((gap_pp * Decimal(100)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+            gap_bps = int(
+                (gap_pp * Decimal(100)).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+            )
             apr_refs: list[SourceRef] = [
                 r for r in kfs.source_refs if r.quote and "apr" in r.quote.lower()
             ]
@@ -554,9 +605,15 @@ def evaluate_rules(
                     f"{actual_nom:.2f}% (calculated, nominal) vs. {disclosed_nom:.2f}% "
                     f"(KFS-basis, nominal)."
                 )
-            severity = FindingSeverity.HIGH if abs(gap_pp) >= HIGH_R4_THRESHOLD_PP else FindingSeverity.MEDIUM
+            severity = (
+                FindingSeverity.HIGH
+                if abs(gap_pp) >= HIGH_R4_THRESHOLD_PP
+                else FindingSeverity.MEDIUM
+            )
             r4_finding = Finding(
-                finding_id=_stable_finding_id("R4", f"{case_id}|{disclosed_eff:.4f}|{actual_eff:.4f}"),
+                finding_id=_stable_finding_id(
+                    "R4", f"{case_id}|{disclosed_eff:.4f}|{actual_eff:.4f}"
+                ),
                 case_id=case_id,
                 analysis_version=analysis_version,
                 rule_id="R4",
@@ -565,7 +622,9 @@ def evaluate_rules(
                 consent_status=ConsentStatus.CONFIRMED,
                 lifecycle_status=FindingLifecycle.ACTIVE,
                 stale=False,
-                amount_impact_inr=_to_float(undisclosed_total) if undisclosed_total > _ZERO else None,
+                amount_impact_inr=_to_float(undisclosed_total)
+                if undisclosed_total > _ZERO
+                else None,
                 summary=(
                     f"Calculated effective APR ({actual_eff:.2f}%) differs from the KFS-basis "
                     f"effective APR ({disclosed_eff:.2f}%) by {gap_pp:+.2f} percentage points "
@@ -590,13 +649,11 @@ def evaluate_rules(
         impact_inr: float | None = None
         extra_refs: list[SourceRef] = []
 
-        is_no_hidden = (
-            claim_cat == "no_hidden_charges"
-            or any(p.search(claim_text) for p in _NO_HIDDEN_CHARGE_PATTERNS)
+        is_no_hidden = claim_cat == "no_hidden_charges" or any(
+            p.search(claim_text) for p in _NO_HIDDEN_CHARGE_PATTERNS
         )
-        is_zero_proc = (
-            claim_cat == "zero_processing_fee"
-            or any(p.search(claim_text) for p in _ZERO_PROCESSING_PATTERNS)
+        is_zero_proc = claim_cat == "zero_processing_fee" or any(
+            p.search(claim_text) for p in _ZERO_PROCESSING_PATTERNS
         )
         is_apr_promise = claim_cat == "apr_promise" or any(
             p.search(claim_text) for p in _APR_PROMISE_PATTERNS
@@ -644,11 +701,14 @@ def evaluate_rules(
             if claim.source_ref is not None:
                 refs.append(claim.source_ref)
             refs.extend(extra_refs[:3])
-            claim_doc = claim.source_ref.document_id if claim.source_ref else "screenshot"
+            claim_doc = (
+                claim.source_ref.document_id if claim.source_ref else "screenshot"
+            )
             findings.append(
                 Finding(
                     finding_id=_stable_finding_id(
-                        "R3", f"{claim_doc}|{claim_cat}|{normalize_fee_name(claim_text)}"
+                        "R3",
+                        f"{claim_doc}|{claim_cat}|{normalize_fee_name(claim_text)}",
                     ),
                     case_id=case_id,
                     analysis_version=analysis_version,
@@ -707,16 +767,24 @@ def evaluate_rules(
 
         if r5_issues:
             r5_refs.extend(
-                [r for r in kfs.source_refs if r.quote and "net disbursed" in r.quote.lower()][:1]
+                [
+                    r
+                    for r in kfs.source_refs
+                    if r.quote and "net disbursed" in r.quote.lower()
+                ][:1]
             )
             findings.append(
                 Finding(
-                    finding_id=_stable_finding_id("R5", f"{case_id}|{expected_net}|{max_diff}"),
+                    finding_id=_stable_finding_id(
+                        "R5", f"{case_id}|{expected_net}|{max_diff}"
+                    ),
                     case_id=case_id,
                     analysis_version=analysis_version,
                     rule_id="R5",
                     title="Net disbursed amount does not reconcile with principal and disclosed fees",
-                    severity=FindingSeverity.HIGH if max_diff >= HIGH_R2_R5_THRESHOLD_INR else FindingSeverity.MEDIUM,
+                    severity=FindingSeverity.HIGH
+                    if max_diff >= HIGH_R2_R5_THRESHOLD_INR
+                    else FindingSeverity.MEDIUM,
                     consent_status=ConsentStatus.UNKNOWN,
                     lifecycle_status=FindingLifecycle.ACTIVE,
                     stale=False,
@@ -750,18 +818,30 @@ def evaluate_rules(
                 flagged_txs.append((tx, delta_days, "inside_cooling_off"))
 
         if flagged_txs:
-            total_r6 = sum((_to_decimal(item[0].debit_inr) or _ZERO for item in flagged_txs), _ZERO)
-            before_count = sum(1 for item in flagged_txs if item[2] == "before_disbursal")
-            cooling_count = sum(1 for item in flagged_txs if item[2] == "inside_cooling_off")
+            total_r6 = sum(
+                (_to_decimal(item[0].debit_inr) or _ZERO for item in flagged_txs), _ZERO
+            )
+            before_count = sum(
+                1 for item in flagged_txs if item[2] == "before_disbursal"
+            )
+            cooling_count = sum(
+                1 for item in flagged_txs if item[2] == "inside_cooling_off"
+            )
             details = []
             if before_count:
-                details.append(f"{before_count} charge(s) debited before disbursal date ({statement.disbursal_date})")
+                details.append(
+                    f"{before_count} charge(s) debited before disbursal date ({statement.disbursal_date})"
+                )
             if cooling_count:
                 details.append(
                     f"{cooling_count} charge(s) debited within the {cooling_days}-day cooling-off "
                     f"period starting {statement.disbursal_date}"
                 )
-            refs = [item[0].source_ref for item in flagged_txs if item[0].source_ref is not None]
+            refs = [
+                item[0].source_ref
+                for item in flagged_txs
+                if item[0].source_ref is not None
+            ]
             r6_key = "|".join(_source_key_for_tx(item[0]) for item in flagged_txs)
             findings.append(
                 Finding(
@@ -827,7 +907,11 @@ def evaluate_rules(
 
 def summarize_findings(findings: list[Finding]) -> dict[str, Any]:
     """Return a concise deterministic summary dict of active findings."""
-    active = [f for f in findings if f.lifecycle_status == FindingLifecycle.ACTIVE and not f.stale]
+    active = [
+        f
+        for f in findings
+        if f.lifecycle_status == FindingLifecycle.ACTIVE and not f.stale
+    ]
     by_rule: dict[str, int] = {}
     for f in active:
         by_rule[f.rule_id] = by_rule.get(f.rule_id, 0) + 1
@@ -835,5 +919,7 @@ def summarize_findings(findings: list[Finding]) -> dict[str, Any]:
         "total_findings": len(active),
         "by_rule": by_rule,
         "total_undisclosed_charges_inr": compute_total_undisclosed_charges(active),
-        "high_severity_count": sum(1 for f in active if f.severity == FindingSeverity.HIGH),
+        "high_severity_count": sum(
+            1 for f in active if f.severity == FindingSeverity.HIGH
+        ),
     }

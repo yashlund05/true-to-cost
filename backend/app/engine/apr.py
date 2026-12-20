@@ -60,7 +60,12 @@ class APRResult:
 
 def npv(rate: float, cash_flows: Sequence[float]) -> float:
     """Evaluate ``sum(cf_t / (1 + rate)^t)`` for finite ``rate > -1.0``."""
-    if isinstance(rate, bool) or not isinstance(rate, (int, float)) or not math.isfinite(rate) or rate <= -1.0:
+    if (
+        isinstance(rate, bool)
+        or not isinstance(rate, (int, float))
+        or not math.isfinite(rate)
+        or rate <= -1.0
+    ):
         raise ValueError(f"Discount rate must be a finite number > -1.0, got {rate!r}")
     one_plus_r = 1.0 + rate
     total = 0.0
@@ -84,7 +89,12 @@ def npv(rate: float, cash_flows: Sequence[float]) -> float:
 
 def npv_derivative(rate: float, cash_flows: Sequence[float]) -> float:
     """Evaluate first derivative ``d/dr NPV(r) = sum(-t * cf_t / (1 + rate)^(t+1))``."""
-    if isinstance(rate, bool) or not isinstance(rate, (int, float)) or not math.isfinite(rate) or rate <= -1.0:
+    if (
+        isinstance(rate, bool)
+        or not isinstance(rate, (int, float))
+        or not math.isfinite(rate)
+        or rate <= -1.0
+    ):
         raise ValueError(f"Discount rate must be a finite number > -1.0, got {rate!r}")
     one_plus_r = 1.0 + rate
     total = 0.0
@@ -104,7 +114,9 @@ def npv_derivative(rate: float, cash_flows: Sequence[float]) -> float:
     return total
 
 
-def _find_sign_bracket(cash_flows: Sequence[float]) -> tuple[float, float, float, float]:
+def _find_sign_bracket(
+    cash_flows: Sequence[float],
+) -> tuple[float, float, float, float]:
     """Find a sign-change bracket ``(lo, hi, f_lo, f_hi)`` around a root ``r_m > -1``."""
     f0 = npv(0.0, cash_flows)
     if f0 == 0.0:
@@ -131,7 +143,20 @@ def _find_sign_bracket(cash_flows: Sequence[float]) -> tuple[float, float, float
         # Fallback: scan downward in case of non-standard cash flows.
         hi = 0.0
         f_hi = f0
-        for step in (0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99, 0.999, 0.9999, _MIN_RATE * -1.0):
+        for step in (
+            0.01,
+            0.05,
+            0.1,
+            0.25,
+            0.5,
+            0.75,
+            0.9,
+            0.95,
+            0.99,
+            0.999,
+            0.9999,
+            _MIN_RATE * -1.0,
+        ):
             lo = -step
             f_lo = npv(lo, cash_flows)
             if math.isfinite(f_lo) and f_lo * f_hi < 0.0:
@@ -139,7 +164,21 @@ def _find_sign_bracket(cash_flows: Sequence[float]) -> tuple[float, float, float
     else:
         hi = 0.0
         f_hi = f0
-        for step in (0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99, 0.999, 0.9999, 0.999999, -_MIN_RATE):
+        for step in (
+            0.01,
+            0.05,
+            0.1,
+            0.25,
+            0.5,
+            0.75,
+            0.9,
+            0.95,
+            0.99,
+            0.999,
+            0.9999,
+            0.999999,
+            -_MIN_RATE,
+        ):
             lo = -step
             f_lo = npv(lo, cash_flows)
             if math.isfinite(f_lo) and f_lo < 0.0:
@@ -184,9 +223,17 @@ def calculate_monthly_irr(
         or not math.isfinite(tolerance)
         or tolerance <= 0.0
     ):
-        raise ValueError(f"tolerance must be a finite positive float, got {tolerance!r}")
-    if isinstance(max_iterations, bool) or not isinstance(max_iterations, int) or max_iterations < 1:
-        raise ValueError(f"max_iterations must be a positive integer, got {max_iterations!r}")
+        raise ValueError(
+            f"tolerance must be a finite positive float, got {tolerance!r}"
+        )
+    if (
+        isinstance(max_iterations, bool)
+        or not isinstance(max_iterations, int)
+        or max_iterations < 1
+    ):
+        raise ValueError(
+            f"max_iterations must be a positive integer, got {max_iterations!r}"
+        )
 
     flows = validate_cash_flows(cash_flows)
 
@@ -212,10 +259,12 @@ def calculate_monthly_irr(
     # converge cleanly to IEEE-754 double precision while keeping tolerance <= 1e-10.
     f_tol = max(tolerance, 1e-14 * scale)
 
-    lo, hi, f_lo, _ = _find_sign_bracket(flows)
+    lo, hi, f_lo, _f_hi = _find_sign_bracket(flows)
     if lo == hi:
         if not math.isfinite(lo) or lo <= -1.0:
-            raise ValueError(f"Computed monthly IRR must be finite and > -1.0, got {lo!r}")
+            raise ValueError(
+                f"Computed monthly IRR must be finite and > -1.0, got {lo!r}"
+            )
         return lo, 0, npv(lo, flows), True
 
     # Initialize estimate at midpoint of bracket.
@@ -284,7 +333,9 @@ def calculate_apr(
     try:
         apr_effective_pct = ((1.0 + monthly_irr) ** 12 - 1.0) * 100.0
     except OverflowError as exc:
-        raise ValueError(f"Effective APR overflowed for monthly_irr={monthly_irr!r}") from exc
+        raise ValueError(
+            f"Effective APR overflowed for monthly_irr={monthly_irr!r}"
+        ) from exc
     if not math.isfinite(apr_effective_pct):
         raise ValueError(f"Effective APR is not finite for monthly_irr={monthly_irr!r}")
     apr_nominal_pct = 12.0 * monthly_irr * 100.0
@@ -311,7 +362,9 @@ def calculate_disclosed_fee_apr(
     tolerance: float = DEFAULT_TOLERANCE,
 ) -> APRResult:
     """Compute APR from sanctioned principal, disclosed upfront fees, EMI, and tenure."""
-    net_disbursed = calculate_net_disbursed_amount(principal_inr, disclosed_upfront_fees)
+    net_disbursed = calculate_net_disbursed_amount(
+        principal_inr, disclosed_upfront_fees
+    )
     flows = build_cash_flows(
         net_disbursed,
         emi_inr,

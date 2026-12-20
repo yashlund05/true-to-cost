@@ -94,13 +94,18 @@ def enforce_rate_limit(
             detail={
                 "code": "RATE_LIMIT_EXCEEDED",
                 "message": f"Rate limit exceeded for '{tier}' tier. Please retry shortly.",
-                "details": {"tier": tier, "retry_after_seconds": decision.retry_after_seconds},
+                "details": {
+                    "tier": tier,
+                    "retry_after_seconds": decision.retry_after_seconds,
+                },
             },
             headers={"Retry-After": str(decision.retry_after_seconds)},
         )
 
 
-def extract_session_token(request: Request, cookie_name: str = "ttc_session") -> str | None:
+def extract_session_token(
+    request: Request, cookie_name: str = "ttc_session"
+) -> str | None:
     """Extract session token from X-Case-Session, Authorization Bearer, or cookie."""
     header_token = request.headers.get("X-Case-Session")
     if header_token and header_token.strip():

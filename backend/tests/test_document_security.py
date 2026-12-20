@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 
 import pytest
-
 from app.document_security import (
     DocumentValidationError,
     build_storage_key,
@@ -40,12 +39,15 @@ MINIMAL_PNG = (
     b"\x00\x00\x00\x00IEND\xaeB`\x82"
 )
 
-MINIMAL_JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+MINIMAL_JPEG = (
+    b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+)
 
 
 # ---------------------------------------------------------------------------
 # document_security: happy paths
 # ---------------------------------------------------------------------------
+
 
 def test_valid_pdf_upload() -> None:
     result = validate_upload(
@@ -60,7 +62,10 @@ def test_valid_pdf_upload() -> None:
     assert result.size_bytes == len(MINIMAL_PDF)
     assert result.sha256 == hashlib.sha256(MINIMAL_PDF).hexdigest()
     assert result.sanitized_filename == "My_KFS_Statement_2026.pdf"
-    assert result.storage_key == "cases/case_01JABC/documents/doc_01JXYZ/My_KFS_Statement_2026.pdf"
+    assert (
+        result.storage_key
+        == "cases/case_01JABC/documents/doc_01JXYZ/My_KFS_Statement_2026.pdf"
+    )
 
 
 def test_valid_png_upload() -> None:
@@ -89,6 +94,7 @@ def test_valid_jpeg_upload() -> None:
 # ---------------------------------------------------------------------------
 # document_security: rejections (400 / 413 / 415)
 # ---------------------------------------------------------------------------
+
 
 def test_empty_file_rejected_400() -> None:
     with pytest.raises(DocumentValidationError) as exc:
@@ -126,7 +132,11 @@ def test_file_count_limits() -> None:
     [
         ("evil.exe", "application/octet-stream", b"MZ\x90\x00"),
         ("page.html", "text/html", b"<html><script>alert(1)</script></html>"),
-        ("icon.svg", "image/svg+xml", b"<svg xmlns='http://www.w3.org/2000/svg'></svg>"),
+        (
+            "icon.svg",
+            "image/svg+xml",
+            b"<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+        ),
         ("noext", "application/pdf", MINIMAL_PDF),
         ("kfs.pdf", "text/plain", MINIMAL_PDF),
         ("kfs.pdf", "image/png", MINIMAL_PDF),
@@ -159,7 +169,9 @@ def test_magic_byte_spoofing_rejected_415(
     filename: str, content_type: str, spoofed_bytes: bytes
 ) -> None:
     with pytest.raises(DocumentValidationError) as exc:
-        validate_upload(filename=filename, content_type=content_type, data=spoofed_bytes)
+        validate_upload(
+            filename=filename, content_type=content_type, data=spoofed_bytes
+        )
     assert exc.value.status_code == 415
 
 
@@ -190,20 +202,25 @@ def test_pdf_malformed_header_or_missing_eof_rejected() -> None:
 def test_pdf_dangerous_active_content_rejected(active_token: bytes) -> None:
     payload = b"%PDF-1.4\n1 0 obj << " + active_token + b" >> endobj\n%%EOF\n"
     with pytest.raises(DocumentValidationError) as exc:
-        validate_upload(filename="evil.pdf", content_type="application/pdf", data=payload)
+        validate_upload(
+            filename="evil.pdf", content_type="application/pdf", data=payload
+        )
     assert exc.value.status_code == 415
     assert exc.value.code == "UNSAFE_PDF_CONTENT"
 
 
 def test_pdf_benign_text_json_not_false_positive() -> None:
     payload = b"%PDF-1.4\n% benign note about JSON format\n%%EOF\n"
-    result = validate_upload(filename="ok.pdf", content_type="application/pdf", data=payload)
+    result = validate_upload(
+        filename="ok.pdf", content_type="application/pdf", data=payload
+    )
     assert result.content_type == "application/pdf"
 
 
 # ---------------------------------------------------------------------------
 # document_security: path traversal & sanitization
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "raw_name",
@@ -240,7 +257,9 @@ def test_normalize_content_type() -> None:
 
 
 def test_document_validation_error_envelope() -> None:
-    err = DocumentValidationError(415, "MAGIC_BYTE_MISMATCH", "Bad header", {"ext": ".pdf"})
+    err = DocumentValidationError(
+        415, "MAGIC_BYTE_MISMATCH", "Bad header", {"ext": ".pdf"}
+    )
     env = err.to_error_envelope(request_id="req_123")
     assert env == {
         "error": {
@@ -255,6 +274,7 @@ def test_document_validation_error_envelope() -> None:
 # ---------------------------------------------------------------------------
 # redaction
 # ---------------------------------------------------------------------------
+
 
 def test_redact_text_masks_sensitive_patterns() -> None:
     sample = (
@@ -315,6 +335,7 @@ def test_redact_headers_and_data() -> None:
 # ---------------------------------------------------------------------------
 # rate_limit
 # ---------------------------------------------------------------------------
+
 
 def test_token_bucket_rate_limiter_deterministic() -> None:
     now = [100.0]

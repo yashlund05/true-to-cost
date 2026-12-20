@@ -244,6 +244,7 @@ export interface Draft {
   draft_mode: DraftMode;
   subject: string;
   body_markdown: string;
+  claimed_amount: number;
   approved_finding_ids: string[];
   evidence_refs: SourceRef[];
   approval_id: string;
@@ -263,6 +264,13 @@ export interface AuditEvent {
   prev_hash: string;
   event_hash: string;
   timestamp: string;
+}
+
+export interface AuditResponse {
+  case_id: string;
+  events: AuditEvent[];
+  chain_valid: boolean;
+  error: string | null;
 }
 
 export interface ToolCallTrace {

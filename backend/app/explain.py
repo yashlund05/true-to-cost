@@ -138,16 +138,11 @@ def _build_user_prompt(
 ) -> str:
     """Build the masked prompt with untrusted document text wrapped in ``<document_data>``."""
     safe_facts = {
-        k: mask_text(v) if isinstance(v, str) else v
-        for k, v in case_facts.items()
+        k: mask_text(v) if isinstance(v, str) else v for k, v in case_facts.items()
     }
     doc_items = []
     for f in findings:
-        quotes = [
-            _sanitize_document_data(r.quote)
-            for r in f.source_refs
-            if r.quote
-        ]
+        quotes = [_sanitize_document_data(r.quote) for r in f.source_refs if r.quote]
         doc_items.append(
             {
                 "rule_id": f.rule_id,
@@ -212,7 +207,9 @@ def _compute_from_model_args(args: dict[str, Any]) -> float | None:
         return None
 
 
-def _compute_authoritative_apr(analysis: Analysis, case_facts: dict[str, Any]) -> tuple[float | None, float | None, float | None]:
+def _compute_authoritative_apr(
+    analysis: Analysis, case_facts: dict[str, Any]
+) -> tuple[float | None, float | None, float | None]:
     """Run the engine on canonical case data and return ``(effective_pct, nominal_pct, monthly_irr)``."""
     if analysis.cash_flows_inr and len(analysis.cash_flows_inr) >= 2:
         res = calculate_apr(analysis.cash_flows_inr, tolerance=DEFAULT_TOLERANCE)
@@ -226,7 +223,11 @@ def _compute_authoritative_apr(analysis: Analysis, case_facts: dict[str, Any]) -
         res = calculate_apr(flows, tolerance=DEFAULT_TOLERANCE)
         return res.apr_effective_pct, res.apr_nominal_pct, res.monthly_irr
     except (KeyError, TypeError, ValueError):
-        return analysis.apr_effective_pct, analysis.apr_nominal_pct, analysis.monthly_irr
+        return (
+            analysis.apr_effective_pct,
+            analysis.apr_nominal_pct,
+            analysis.monthly_irr,
+        )
 
 
 def _extract_first_function_call(response: Any) -> Any | None:
@@ -263,7 +264,9 @@ def _extract_text(response: Any) -> str | None:
     return " ".join(parts_text).strip() if parts_text else None
 
 
-def _build_function_response_part(*, call_id: str, name: str, payload: dict[str, Any]) -> Any:
+def _build_function_response_part(
+    *, call_id: str, name: str, payload: dict[str, Any]
+) -> Any:
     """Build a ``FunctionResponse`` part carrying the exact matching ``call_id``."""
     from google.genai import types
 
@@ -318,13 +321,25 @@ def collect_allowed_numbers(
     ):
         _add(raw)
 
-    if analysis.disclosed_apr_effective_pct is not None and analysis.apr_effective_pct is not None:
+    if (
+        analysis.disclosed_apr_effective_pct is not None
+        and analysis.apr_effective_pct is not None
+    ):
         _add(analysis.apr_effective_pct - analysis.disclosed_apr_effective_pct)
-    if analysis.disclosed_apr_nominal_pct is not None and analysis.apr_nominal_pct is not None:
+    if (
+        analysis.disclosed_apr_nominal_pct is not None
+        and analysis.apr_nominal_pct is not None
+    ):
         _add(analysis.apr_nominal_pct - analysis.disclosed_apr_nominal_pct)
 
     if case_facts:
-        for key in ("principal_inr", "emi_inr", "net_disbursed_inr", "upfront_fees_inr", "disclosed_apr_pct"):
+        for key in (
+            "principal_inr",
+            "emi_inr",
+            "net_disbursed_inr",
+            "upfront_fees_inr",
+            "disclosed_apr_pct",
+        ):
             _add(case_facts.get(key))
 
     for f in findings:
@@ -333,7 +348,9 @@ def collect_allowed_numbers(
     return allowed
 
 
-def verify_explanation_numbers(text: str, allowed_numbers: set[Decimal]) -> tuple[bool, list[str]]:
+def verify_explanation_numbers(
+    text: str, allowed_numbers: set[Decimal]
+) -> tuple[bool, list[str]]:
     """Verify every percentage and rupee figure in ``text`` exists in ``allowed_numbers``.
 
     Returns ``(all_verified, unverified_tokens)``.
@@ -347,7 +364,10 @@ def verify_explanation_numbers(text: str, allowed_numbers: set[Decimal]) -> tupl
                 unverified.append(raw_token)
                 continue
             target = abs(num)
-            if not any(abs(target - allowed) <= NUMBER_GUARD_TOLERANCE for allowed in allowed_numbers):
+            if not any(
+                abs(target - allowed) <= NUMBER_GUARD_TOLERANCE
+                for allowed in allowed_numbers
+            ):
                 unverified.append(raw_token)
     return len(unverified) == 0, unverified
 
@@ -413,16 +433,24 @@ def explain_findings(
 
     try:
         genai_client = client if client is not None else _default_genai_client(cfg)
-        engine_eff, engine_nom, engine_irr = _compute_authoritative_apr(analysis, case_facts)
+        engine_eff, engine_nom, engine_irr = _compute_authoritative_apr(
+            analysis, case_facts
+        )
         tool = build_compute_apr_tool()
-        user_prompt = _build_user_prompt(analysis=analysis, findings=findings, case_facts=case_facts)
+        user_prompt = _build_user_prompt(
+            analysis=analysis, findings=findings, case_facts=case_facts
+        )
         gen_config = types.GenerateContentConfig(
             system_instruction=_SYSTEM_INSTRUCTION,
             temperature=0.0,
             tools=[tool],
-            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(
+                disable=True
+            ),
         )
-        contents: list[Any] = [types.Content(role="user", parts=[types.Part(text=user_prompt)])]
+        contents: list[Any] = [
+            types.Content(role="user", parts=[types.Part(text=user_prompt)])
+        ]
 
         for iteration in range(1, max_iterations + 1):
             iterations = iteration
@@ -496,11 +524,15 @@ def explain_findings(
             # Handle FunctionCall manually
             fc_name = getattr(fc, "name", "") or ""
             raw_call_id = getattr(fc, "id", None)
-            call_id = str(raw_call_id) if raw_call_id else f"call_{uuid.uuid4().hex[:12]}"
+            call_id = (
+                str(raw_call_id) if raw_call_id else f"call_{uuid.uuid4().hex[:12]}"
+            )
             raw_args = getattr(fc, "args", None)
             model_args = dict(raw_args) if isinstance(raw_args, dict) else {}
 
-            model_result = _compute_from_model_args(model_args) if fc_name == TOOL_NAME else None
+            model_result = (
+                _compute_from_model_args(model_args) if fc_name == TOOL_NAME else None
+            )
             match = (
                 fc_name == TOOL_NAME
                 and model_result is not None
@@ -514,11 +546,19 @@ def explain_findings(
             payload: dict[str, Any] = {
                 "name": TOOL_NAME,
                 "call_id": call_id,
-                "apr_effective_pct": round(engine_eff, 6) if engine_eff is not None else None,
-                "apr_nominal_pct": round(engine_nom, 6) if engine_nom is not None else None,
+                "apr_effective_pct": round(engine_eff, 6)
+                if engine_eff is not None
+                else None,
+                "apr_nominal_pct": round(engine_nom, 6)
+                if engine_nom is not None
+                else None,
                 "monthly_irr": engine_irr,
-                "engine_value": round(engine_eff, 6) if engine_eff is not None else None,
-                "model_args_result": round(model_result, 6) if model_result is not None else None,
+                "engine_value": round(engine_eff, 6)
+                if engine_eff is not None
+                else None,
+                "model_args_result": round(model_result, 6)
+                if model_result is not None
+                else None,
                 "match": match,
             }
             call_duration_ms = int((time.monotonic() - call_start) * 1000)
@@ -528,17 +568,29 @@ def explain_findings(
                     trace_id=f"trc_{uuid.uuid4().hex[:12]}",
                     call_id=call_id,
                     tool_name=fc_name or TOOL_NAME,
-                    status=ToolCallStatus.ok if match else ToolCallStatus.validation_failed,
+                    status=ToolCallStatus.ok
+                    if match
+                    else ToolCallStatus.validation_failed,
                     model_id=model_id,
                     args_json={
-                        "args": mask_text(json.dumps(model_args, ensure_ascii=False, default=str)),
-                        "engine_value": round(engine_eff, 6) if engine_eff is not None else None,
+                        "args": mask_text(
+                            json.dumps(model_args, ensure_ascii=False, default=str)
+                        ),
+                        "engine_value": round(engine_eff, 6)
+                        if engine_eff is not None
+                        else None,
                         "match": match,
                     },
                     result_json={
-                        "result": round(model_result, 6) if model_result is not None else None,
-                        "engine_value": round(engine_eff, 6) if engine_eff is not None else None,
-                        "apr_nominal_pct": round(engine_nom, 6) if engine_nom is not None else None,
+                        "result": round(model_result, 6)
+                        if model_result is not None
+                        else None,
+                        "engine_value": round(engine_eff, 6)
+                        if engine_eff is not None
+                        else None,
+                        "apr_nominal_pct": round(engine_nom, 6)
+                        if engine_nom is not None
+                        else None,
                         "match": match,
                     },
                     duration_ms=call_duration_ms,
@@ -549,7 +601,9 @@ def explain_findings(
             model_content = _extract_model_content(response)
             if model_content is not None:
                 contents.append(model_content)
-            fn_resp_part = _build_function_response_part(call_id=call_id, name=TOOL_NAME, payload=payload)
+            fn_resp_part = _build_function_response_part(
+                call_id=call_id, name=TOOL_NAME, payload=payload
+            )
             contents.append(types.Content(role="tool", parts=[fn_resp_part]))
 
         # Iteration cap reached without text response -> graceful degradation

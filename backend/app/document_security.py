@@ -57,9 +57,7 @@ _FORBIDDEN_HEADER_SIGNATURES: tuple[tuple[bytes, str], ...] = (
 )
 
 _PDF_HEADER_RE = re.compile(rb"^%PDF-[12]\.[0-7]")
-_PDF_DANGEROUS_TOKENS_RE = re.compile(
-    rb"/(?:JavaScript|JS|Launch)\b"
-)
+_PDF_DANGEROUS_TOKENS_RE = re.compile(rb"/(?:JavaScript|JS|Launch)\b")
 _SAFE_FILENAME_CHAR_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _SAFE_ID_SEGMENT_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _MULTI_UNDERSCORE_RE = re.compile(r"_+")
@@ -120,7 +118,11 @@ def compute_sha256(data: bytes) -> str:
 
 def sanitize_filename(original_filename: str | None, fallback_ext: str = ".bin") -> str:
     """Strip directory traversal segments and unsafe characters from a filename."""
-    ext_clean = fallback_ext.lower() if fallback_ext.startswith(".") else f".{fallback_ext.lower()}"
+    ext_clean = (
+        fallback_ext.lower()
+        if fallback_ext.startswith(".")
+        else f".{fallback_ext.lower()}"
+    )
     if not original_filename:
         return f"document{ext_clean}"
 
@@ -167,7 +169,12 @@ def build_storage_key(case_id: str, document_id: str, sanitized_filename: str) -
 
     _, ext = os.path.splitext(sanitized_filename)
     safe_name = sanitize_filename(sanitized_filename, fallback_ext=ext or ".bin")
-    if ".." in safe_name or "/" in safe_name or "\\" in safe_name or "\x00" in safe_name:
+    if (
+        ".." in safe_name
+        or "/" in safe_name
+        or "\\" in safe_name
+        or "\x00" in safe_name
+    ):
         raise DocumentValidationError(
             status_code=400,
             code="INVALID_FILENAME",

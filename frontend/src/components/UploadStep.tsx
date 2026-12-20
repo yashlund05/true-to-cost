@@ -153,6 +153,9 @@ export function UploadStep({
         setUploadStage('extracting');
         await onExtract(caseId, items.length > 0 && hadExistingExtraction);
       }
+    } catch {
+      // The parent handler has already rendered the structured API error banner.
+      // Swallow here so the click handler does not create an unhandled rejection.
     } finally {
       setUploadStage('idle');
     }
@@ -162,6 +165,8 @@ export function UploadStep({
     setUploadStage('creating');
     try {
       await onCreateCase(caseTitle.trim() || 'Loan Audit Case');
+    } catch {
+      // The parent handler owns user-facing error reporting.
     } finally {
       setUploadStage('idle');
     }

@@ -16,7 +16,9 @@ from .dates import add_months, parse_iso_date
 def _ensure_finite_number(value: Any, name: str) -> float:
     """Validate that ``value`` is a finite real number (rejects booleans)."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} must be a finite number, got {type(value).__name__}")  # noqa: TRY004  # contract: invalid input type raises ValueError (pinned in test_cashflows.py)
+        raise ValueError(  # noqa: TRY004 - public validation contract uses ValueError
+            f"{name} must be a finite number, got {type(value).__name__}"
+        )
     num = float(value)
     if not math.isfinite(num):
         raise ValueError(f"{name} must be finite, got {value!r}")
@@ -32,11 +34,18 @@ def validate_cash_flows(cash_flows: Sequence[float]) -> list[float]:
     - Must contain at least one positive cash flow (inflow) and one negative cash flow (outflow).
     """
     if isinstance(cash_flows, (str, bytes)) or not isinstance(cash_flows, Sequence):
-        raise ValueError("cash_flows must be a sequence of finite numbers")  # noqa: TRY004  # contract: invalid input type raises ValueError (pinned in test_cashflows.py)
+        raise ValueError(  # noqa: TRY004 - public validation contract uses ValueError
+            "cash_flows must be a sequence of finite numbers"
+        )
     if len(cash_flows) < 2:
-        raise ValueError("cash_flows must contain at least 2 entries (disbursal at t=0 and >=1 repayment)")
+        raise ValueError(
+            "cash_flows must contain at least 2 entries (disbursal at t=0 and >=1 repayment)"
+        )
 
-    cleaned = [_ensure_finite_number(cf, f"cash_flows[{idx}]") for idx, cf in enumerate(cash_flows)]
+    cleaned = [
+        _ensure_finite_number(cf, f"cash_flows[{idx}]")
+        for idx, cf in enumerate(cash_flows)
+    ]
     has_positive = any(cf > 0.0 for cf in cleaned)
     has_negative = any(cf < 0.0 for cf in cleaned)
     if not has_positive or not has_negative:
@@ -65,7 +74,9 @@ def calculate_net_disbursed_amount(
 
     total_upfront = 0.0
     if upfront_fees is not None:
-        if isinstance(upfront_fees, (str, bytes)) or not isinstance(upfront_fees, Sequence):
+        if isinstance(upfront_fees, (str, bytes)) or not isinstance(
+            upfront_fees, Sequence
+        ):
             raise ValueError("upfront_fees must be a sequence of non-negative numbers")
         for idx, fee in enumerate(upfront_fees):
             val = _ensure_finite_number(fee, f"upfront_fees[{idx}]")
@@ -75,12 +86,18 @@ def calculate_net_disbursed_amount(
 
     total_undisclosed = 0.0
     if undisclosed_debits is not None:
-        if isinstance(undisclosed_debits, (str, bytes)) or not isinstance(undisclosed_debits, Sequence):
-            raise ValueError("undisclosed_debits must be a sequence of non-negative numbers")
+        if isinstance(undisclosed_debits, (str, bytes)) or not isinstance(
+            undisclosed_debits, Sequence
+        ):
+            raise ValueError(
+                "undisclosed_debits must be a sequence of non-negative numbers"
+            )
         for idx, debit in enumerate(undisclosed_debits):
             val = _ensure_finite_number(debit, f"undisclosed_debits[{idx}]")
             if val < 0.0:
-                raise ValueError(f"undisclosed_debits[{idx}] cannot be negative, got {debit!r}")
+                raise ValueError(
+                    f"undisclosed_debits[{idx}] cannot be negative, got {debit!r}"
+                )
             total_undisclosed += val
 
     net = principal - total_upfront - total_undisclosed
@@ -107,10 +124,18 @@ def calculate_reducing_balance_emi(
 
     rate_pct = _ensure_finite_number(annual_nominal_rate_pct, "annual_nominal_rate_pct")
     if rate_pct < 0.0:
-        raise ValueError(f"annual_nominal_rate_pct cannot be negative, got {annual_nominal_rate_pct!r}")
+        raise ValueError(
+            f"annual_nominal_rate_pct cannot be negative, got {annual_nominal_rate_pct!r}"
+        )
 
-    if isinstance(tenure_months, bool) or not isinstance(tenure_months, int) or tenure_months < 1:
-        raise ValueError(f"tenure_months must be a positive integer, got {tenure_months!r}")
+    if (
+        isinstance(tenure_months, bool)
+        or not isinstance(tenure_months, int)
+        or tenure_months < 1
+    ):
+        raise ValueError(
+            f"tenure_months must be a positive integer, got {tenure_months!r}"
+        )
 
     if rate_pct == 0.0:
         return principal / tenure_months
@@ -146,16 +171,26 @@ def build_cash_flows(
     """
     net = _ensure_finite_number(net_disbursed_inr, "net_disbursed_inr")
     if net <= 0.0:
-        raise ValueError(f"net_disbursed_inr must be positive, got {net_disbursed_inr!r}")
+        raise ValueError(
+            f"net_disbursed_inr must be positive, got {net_disbursed_inr!r}"
+        )
 
     emi = _ensure_finite_number(emi_inr, "emi_inr")
     if emi < 0.0:
         raise ValueError(f"emi_inr cannot be negative, got {emi_inr!r}")
 
-    if isinstance(tenure_months, bool) or not isinstance(tenure_months, int) or tenure_months < 1:
-        raise ValueError(f"tenure_months must be a positive integer, got {tenure_months!r}")
+    if (
+        isinstance(tenure_months, bool)
+        or not isinstance(tenure_months, int)
+        or tenure_months < 1
+    ):
+        raise ValueError(
+            f"tenure_months must be a positive integer, got {tenure_months!r}"
+        )
 
-    recurring = _ensure_finite_number(recurring_fees_per_period, "recurring_fees_per_period")
+    recurring = _ensure_finite_number(
+        recurring_fees_per_period, "recurring_fees_per_period"
+    )
     if recurring < 0.0:
         raise ValueError(
             f"recurring_fees_per_period cannot be negative, got {recurring_fees_per_period!r}"
@@ -164,15 +199,23 @@ def build_cash_flows(
     validated_extras: dict[int, float] = {}
     if extra_period_charges is not None:
         if not isinstance(extra_period_charges, Mapping):
-            raise ValueError("extra_period_charges must be a mapping of period int to non-negative amount")
+            raise ValueError(
+                "extra_period_charges must be a mapping of period int to non-negative amount"
+            )
         for period, amount in extra_period_charges.items():
-            if isinstance(period, bool) or not isinstance(period, int) or not (1 <= period <= tenure_months):
+            if (
+                isinstance(period, bool)
+                or not isinstance(period, int)
+                or not (1 <= period <= tenure_months)
+            ):
                 raise ValueError(
                     f"extra_period_charges period must be an integer in 1..{tenure_months}, got {period!r}"
                 )
             amt = _ensure_finite_number(amount, f"extra_period_charges[{period}]")
             if amt < 0.0:
-                raise ValueError(f"extra_period_charges[{period}] cannot be negative, got {amount!r}")
+                raise ValueError(
+                    f"extra_period_charges[{period}] cannot be negative, got {amount!r}"
+                )
             validated_extras[period] = amt
 
     flows: list[float] = [net]
@@ -202,10 +245,18 @@ def build_amortization_schedule(
 
     rate_pct = _ensure_finite_number(annual_nominal_rate_pct, "annual_nominal_rate_pct")
     if rate_pct < 0.0:
-        raise ValueError(f"annual_nominal_rate_pct cannot be negative, got {annual_nominal_rate_pct!r}")
+        raise ValueError(
+            f"annual_nominal_rate_pct cannot be negative, got {annual_nominal_rate_pct!r}"
+        )
 
-    if isinstance(tenure_months, bool) or not isinstance(tenure_months, int) or tenure_months < 1:
-        raise ValueError(f"tenure_months must be a positive integer, got {tenure_months!r}")
+    if (
+        isinstance(tenure_months, bool)
+        or not isinstance(tenure_months, int)
+        or tenure_months < 1
+    ):
+        raise ValueError(
+            f"tenure_months must be a positive integer, got {tenure_months!r}"
+        )
 
     scheduled_emi = (
         calculate_reducing_balance_emi(principal, rate_pct, tenure_months)
@@ -227,7 +278,11 @@ def build_amortization_schedule(
         closing = opening - principal_component
         if abs(closing) < 1e-9:
             closing = 0.0
-        due_str = add_months(start_due, period - 1).isoformat() if start_due is not None else None
+        due_str = (
+            add_months(start_due, period - 1).isoformat()
+            if start_due is not None
+            else None
+        )
         schedule.append(
             {
                 "period": period,

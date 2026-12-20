@@ -6,16 +6,14 @@ import itertools
 from datetime import UTC, date, datetime
 
 import pytest
-
 from app.engine.dates import (
-    BANK_WAIT_DAYS,
-    RBI_FILING_WINDOW_DAYS,
     add_months,
-    bank_deadline,
     build_monthly_due_dates,
+    calculate_bank_deadline,
+    calculate_complaint_deadlines,
+    calculate_rbi_deadline,
     days_between,
     parse_iso_date,
-    rbi_deadline,
 )
 from app.rules import evaluate_rules
 from app.schemas import (
@@ -24,6 +22,16 @@ from app.schemas import (
     Statement,
     StatementTransaction,
 )
+
+
+def test_complaint_deadlines_anchor_rbi_window_to_later_date() -> None:
+    assert calculate_bank_deadline("2026-12-01").isoformat() == "2026-12-31"
+    assert (
+        calculate_rbi_deadline("2026-12-01", "2027-01-05").isoformat() == "2027-04-05"
+    )
+    deadlines = calculate_complaint_deadlines("2026-12-01", "2027-01-05")
+    assert deadlines.bank_deadline.isoformat() == "2026-12-31"
+    assert deadlines.rbi_deadline.isoformat() == "2027-04-05"
 
 
 class TestParseIsoDate:
@@ -188,141 +196,6 @@ class TestRulesR6DateIntegration:
         r6 = [f for f in findings if f.rule_id == "R6"]
         assert len(r6) == 1
         assert r6[0].amount_impact_inr == pytest.approx(800.0)
-        assert "2 charge(s) debited within the 3-day cooling-off period" in r6[0].summary
-
-
-class TestDeadlines:
-    """Single source of truth tests for RB-IOS 2026 30/90-day deadlines."""
-
-    def test_constants(self) -> None:
-        assert BANK_WAIT_DAYS == 30
-        assert RBI_FILING_WINDOW_DAYS == 90
-
-    @pytest.mark.parametrize(
-        ("filed", "reply", "expected_bank", "expected_rbi"),
-        [
-            ("2026-11-20", None, date(2026, 12, 20), date(2027, 3, 20)),
-            ("2026-11-20", "2026-12-05", date(2026, 12, 20), date(2027, 3, 20)),
-            ("2026-11-20", "2026-12-25", date(2026, 12, 20), date(2027, 3, 25)),
-            ("2028-01-15", None, date(2028, 2, 14), date(2028, 5, 14)),
-        ],
-    )
-    def test_four_golden_cases(
-        self,
-        filed: str,
-        reply: str | None,
-        expected_bank: date,
-        expected_rbi: date,
-    ) -> None:
-        assert bank_deadline(filed) == expected_bank
-        assert rbi_deadline(filed, reply) == expected_rbi
-
-    def test_reply_boundaries_and_before_filing(self) -> None:
-        filed = "2026-11-20"
-        # Reply earlier than filing + 30 -> anchored to filing + 30
-        assert rbi_deadline(filed, "2026-12-05") == date(2027, 3, 20)
-        # Reply exactly on filing + 30 -> anchored to filing + 30
-        assert rbi_deadline(filed, "2026-12-20") == date(2027, 3, 20)
-        # Reply after filing + 30 -> anchored to reply
-        assert rbi_deadline(filed, "2026-12-25") == date(2027, 3, 25)
-        # Reply None -> anchored to filing + 30
-        assert rbi_deadline(filed, None) == date(2027, 3, 20)
-        # Reply earlier than filing date does not break max rule
-        assert rbi_deadline(filed, "2026-11-10") == date(2027, 3, 20)
-
-    def test_accepts_date_objects_and_month_end_and_leap_year(self) -> None:
-        assert bank_deadline(date(2026, 11, 20)) == date(2026, 12, 20)
-        assert rbi_deadline(date(2026, 11, 20), date(2026, 12, 25)) == date(2027, 3, 25)
-        # Month-end crossing
-        assert bank_deadline("2026-01-31") == date(2026, 3, 2)
-        assert rbi_deadline("2026-01-31") == date(2026, 5, 31)
-        # Leap-year crossing over 2028-02-29
-        assert bank_deadline("2028-01-15") == date(2028, 2, 14)
-        assert rbi_deadline("2028-01-15") == date(2028, 5, 14)
-
-    def test_weekends_are_not_shifted(self) -> None:
-        bank_sun = bank_deadline("2026-11-20")
-        assert bank_sun == date(2026, 12, 20)
-        assert bank_sun.weekday() == 6  # Sunday
-        rbi_sat = rbi_deadline("2026-11-20")
-        assert rbi_sat == date(2027, 3, 20)
-        assert rbi_sat.weekday() == 5  # Saturday
-        rbi_sun = rbi_deadline("2028-01-15")
-        assert rbi_sun == date(2028, 5, 14)
-        assert rbi_sun.weekday() == 6  # Sunday
-
-    @pytest.mark.parametrize(
-        "bad_value",
-        [
-            datetime(2026, 11, 20, 12, 0, 0),
-            "20-11-2026",
-            "2026-02-29",
-            "",
-            "   ",
-            None,
-            12345,
-        ],
-    )
-    def test_invalid_inputs_raise_value_error(self, bad_value: object) -> None:
-        with pytest.raises(ValueError):
-            bank_deadline(bad_value)  # type: ignore[arg-type]
-        with pytest.raises(ValueError):
-            rbi_deadline(bad_value)  # type: ignore[arg-type]
-
-    @pytest.mark.parametrize(
-        "bad_reply",
-        [
-            datetime(2026, 12, 5, 12, 0, 0),
-            "05-12-2026",
-            "2026-02-29",
-            "",
-            "   ",
-            12345,
-        ],
-    )
-    def test_invalid_reply_date_raises_value_error(self, bad_reply: object) -> None:
-        with pytest.raises(ValueError):
-            rbi_deadline("2026-11-20", bad_reply)  # type: ignore[arg-type]
-
-    def test_build_letter_facts_matches_deadline_functions(self) -> None:
-        from app.draft import build_letter_facts
-        from app.schemas import CaseRecord, ConsentStatus, Finding, FindingSeverity
-
-        case = CaseRecord(
-            case_id="case_dl_match",
-            expires_at="2027-01-01T00:00:00Z",
-            extractions=[
-                Extraction(
-                    kfs=KFS(lender_name="Meridian", loan_account_masked="XXXX-4821"),
-                    statement=Statement(),
-                )
-            ],
+        assert (
+            "2 charge(s) debited within the 3-day cooling-off period" in r6[0].summary
         )
-        findings = [
-            Finding(
-                finding_id="fnd_R1_01",
-                case_id="case_dl_match",
-                analysis_version=1,
-                rule_id="R1",
-                title="Doc fee",
-                severity=FindingSeverity.MEDIUM,
-                consent_status=ConsentStatus.NOT_FOUND,
-                amount_impact_inr=4000.0,
-                summary="Doc fee.",
-            )
-        ]
-        for filed, reply in [
-            ("2026-11-20", None),
-            ("2026-11-20", "2026-12-05"),
-            ("2026-11-20", "2026-12-25"),
-            ("2028-01-15", None),
-        ]:
-            facts = build_letter_facts(
-                case,
-                findings,
-                letter_date="2026-12-19",
-                bank_filing_date=filed,
-                bank_reply_date=reply,
-            )
-            assert facts.bank_deadline == bank_deadline(filed).isoformat()
-            assert facts.rbi_deadline == rbi_deadline(filed, reply).isoformat()

@@ -74,7 +74,9 @@ from app.store import CaseStore
 logger = logging.getLogger(__name__)
 
 
-def _deep_merge_dict(base: dict[str, Any], patch: dict[str, Any], prefix: str) -> tuple[dict[str, Any], list[str]]:
+def _deep_merge_dict(
+    base: dict[str, Any], patch: dict[str, Any], prefix: str
+) -> tuple[dict[str, Any], list[str]]:
     merged = dict(base)
     modified: list[str] = []
     for k, v in patch.items():
@@ -148,7 +150,11 @@ def _build_analysis_and_findings(
         actual_apr_result = calculate_apr(cash_flows)
 
         # Genuine Gemini function-calling round-trip ONLY when live key is configured
-        if include_ai_summary and config.gemini_configured and config.gemini_model_extraction:
+        if (
+            include_ai_summary
+            and config.gemini_configured
+            and config.gemini_model_extraction
+        ):
             try:
                 client = GeminiClient(config)
                 rt = run_compute_apr_roundtrip(
@@ -165,12 +171,9 @@ def _build_analysis_and_findings(
                 actual_apr_result = rt.apr_result
                 ai_summary = rt.ai_summary
                 tool_traces.append(rt.tool_call_trace)
-            except Exception as exc:  # noqa: BLE001  # graceful-degradation boundary: keep Python APR on Gemini failure
-                logger.warning(
-                    "Gemini compute_apr round-trip failed (%s); keeping deterministic Python APR.",
-                    type(exc).__name__,
-                )
+            except (OSError, RuntimeError, TypeError, ValueError) as exc:
                 # Honest fallback: keep authoritative Python engine output, no fake live trace
+                logger.warning("APR tool round-trip failed: %s", type(exc).__name__)
                 ai_summary = None
 
     findings = evaluate_rules(
@@ -183,8 +186,12 @@ def _build_analysis_and_findings(
     total_undisclosed = compute_total_undisclosed_charges(findings)
     eligibility = evaluate_eligibility(extraction.grievance_context)
 
-    apr_eff_pct = round(actual_apr_result.apr_effective_pct, 2) if actual_apr_result else None
-    apr_nom_pct = round(actual_apr_result.apr_nominal_pct, 2) if actual_apr_result else None
+    apr_eff_pct = (
+        round(actual_apr_result.apr_effective_pct, 2) if actual_apr_result else None
+    )
+    apr_nom_pct = (
+        round(actual_apr_result.apr_nominal_pct, 2) if actual_apr_result else None
+    )
     variance_bps: int | None = None
     if apr_eff_pct is not None and disclosed_apr_effective is not None:
         variance_bps = round((apr_eff_pct - disclosed_apr_effective) * 100)
@@ -220,7 +227,9 @@ class CaseService:
         self._audit = audit
         self._config = config
 
-    def create_case(self, *, title: str | None = None, borrower_note: str | None = None) -> tuple[CaseRecord, str, str]:
+    def create_case(
+        self, *, title: str | None = None, borrower_note: str | None = None
+    ) -> tuple[CaseRecord, str, str]:
         case_id = f"case_{uuid.uuid4().hex[:16]}"
         raw_token = generate_session_token()
         token_hash = hash_session_token(raw_token)
@@ -232,7 +241,11 @@ class CaseService:
             token_hash=token_hash,
             expires_at=expires_at,
         )
-        mode = ExecutionMode.live if self._config.gemini_configured else ExecutionMode.demo_fallback
+        mode = (
+            ExecutionMode.live
+            if self._config.gemini_configured
+            else ExecutionMode.demo_fallback
+        )
         case = CaseRecord(
             case_id=case_id,
             title=title or "Loan Cost Audit",
@@ -249,7 +262,10 @@ class CaseService:
             actor_id=token_hash_prefix(token_hash),
             actor_type="borrower",
             summary="New loan-audit case created.",
-            metadata={"storage_mode": self._store.storage_mode, "durable": self._store.durable},
+            metadata={
+                "storage_mode": self._store.storage_mode,
+                "durable": self._store.durable,
+            },
         )
         return case, raw_token, expires_at
 
@@ -261,14 +277,23 @@ class CaseService:
         items: list[tuple[str | None, str | None, bytes, DocumentType]],
     ) -> list[DocumentRecord]:
         try:
-            validate_file_count(len(items), max_files=self._config.max_files_per_request)
+            validate_file_count(
+                len(items), max_files=self._config.max_files_per_request
+            )
         except DocumentValidationError as exc:
             raise HTTPException(
                 status_code=exc.status_code,
-                detail={"code": exc.code, "message": exc.message, "details": exc.details},
+                detail={
+                    "code": exc.code,
+                    "message": exc.message,
+                    "details": exc.details,
+                },
             ) from exc
 
-        uploaded: list[DocumentRecord] = []
+        # Validate every item before writing anything. This keeps a mixed
+        # valid/invalid request atomic from the case user's perspective and
+        # avoids orphaned storage objects when a later file fails validation.
+        prepared: list[tuple[str, Any, bytes, DocumentType]] = []
         for filename, content_type, data, dtype in items:
             doc_id = f"doc_{uuid.uuid4().hex[:14]}"
             try:
@@ -283,8 +308,17 @@ class CaseService:
             except DocumentValidationError as exc:
                 raise HTTPException(
                     status_code=exc.status_code,
-                    detail={"code": exc.code, "message": exc.message, "details": exc.details},
+                    detail={
+                        "code": exc.code,
+                        "message": exc.message,
+                        "details": exc.details,
+                    },
                 ) from exc
+
+            prepared.append((doc_id, validated, data, dtype))
+
+        uploaded: list[DocumentRecord] = []
+        for doc_id, validated, data, dtype in prepared:
 
             storage_key = self._store.put_document_bytes(
                 case.case_id,
@@ -385,11 +419,21 @@ class CaseService:
         except GeminiUnavailableError as exc:
             raise HTTPException(
                 status_code=502,
-                detail={"code": "GEMINI_UNAVAILABLE", "message": str(exc), "details": {}},
+                detail={
+                    "code": "GEMINI_UNAVAILABLE",
+                    "message": str(exc),
+                    "details": {},
+                },
             ) from exc
 
-        next_version = (case.latest_extraction.extraction_version + 1) if case.latest_extraction else 1
-        extraction = result.extraction.model_copy(update={"extraction_version": next_version})
+        next_version = (
+            (case.latest_extraction.extraction_version + 1)
+            if case.latest_extraction
+            else 1
+        )
+        extraction = result.extraction.model_copy(
+            update={"extraction_version": next_version}
+        )
 
         case.extractions.append(extraction)
         case.mode = result.mode
@@ -399,7 +443,9 @@ class CaseService:
         self._audit.log_event(
             case_id=case.case_id,
             event_type="EXTRACTION_COMPLETED",
-            actor_id=self._config.gemini_model_extraction if result.is_live_gemini else "demo_fallback",
+            actor_id=self._config.gemini_model_extraction
+            if result.is_live_gemini
+            else "demo_fallback",
             actor_type="gemini" if result.is_live_gemini else "system",
             summary=f"Extraction v{next_version} completed (mode={result.mode.value}).",
             metadata={
@@ -445,7 +491,9 @@ class CaseService:
                         f"Expected extraction_version {expected_extraction_version}, "
                         f"but current version is {current.extraction_version}."
                     ),
-                    "details": {"current_extraction_version": current.extraction_version},
+                    "details": {
+                        "current_extraction_version": current.extraction_version
+                    },
                 },
             )
 
@@ -456,7 +504,9 @@ class CaseService:
         new_griev = current.grievance_context
 
         if kfs_patch is not None:
-            merged, mods = _deep_merge_dict(current.kfs.model_dump(mode="json"), kfs_patch, "kfs")
+            merged, mods = _deep_merge_dict(
+                current.kfs.model_dump(mode="json"), kfs_patch, "kfs"
+            )
             new_kfs = KFS.model_validate(merged)
             modified_fields.extend(mods)
         if statement_patch is not None:
@@ -467,13 +517,17 @@ class CaseService:
             modified_fields.extend(mods)
         if screenshot_patch is not None:
             merged, mods = _deep_merge_dict(
-                current.screenshot.model_dump(mode="json"), screenshot_patch, "screenshot"
+                current.screenshot.model_dump(mode="json"),
+                screenshot_patch,
+                "screenshot",
             )
             new_shot = Screenshot.model_validate(merged)
             modified_fields.extend(mods)
         if grievance_patch is not None:
             merged, mods = _deep_merge_dict(
-                current.grievance_context.model_dump(mode="json"), grievance_patch, "grievance_context"
+                current.grievance_context.model_dump(mode="json"),
+                grievance_patch,
+                "grievance_context",
             )
             new_griev = GrievanceContext.model_validate(merged)
             modified_fields.extend(mods)
@@ -485,7 +539,9 @@ class CaseService:
             statement=new_stmt,
             screenshot=new_shot,
             grievance_context=new_griev,
-            user_confirmed=current.user_confirmed if user_confirmed is None else user_confirmed,
+            user_confirmed=current.user_confirmed
+            if user_confirmed is None
+            else user_confirmed,
             modified_fields=sorted(set(current.modified_fields + modified_fields)),
             extracted_at=utc_now_iso(),
             warnings=list(current.warnings),
@@ -536,7 +592,13 @@ class CaseService:
                 metadata={"invalidated_approvals": invalidated_approvals},
             )
 
-        return case, updated, invalidated_analysis_version, invalidated_approvals, modified_fields
+        return (
+            case,
+            updated,
+            invalidated_analysis_version,
+            invalidated_approvals,
+            modified_fields,
+        )
 
     def analyze_case(
         self,
@@ -556,7 +618,9 @@ class CaseService:
                 },
             )
 
-        next_analysis_version = (case.latest_analysis.analysis_version + 1) if case.latest_analysis else 1
+        next_analysis_version = (
+            (case.latest_analysis.analysis_version + 1) if case.latest_analysis else 1
+        )
 
         # Supersede prior analyses, findings, and approvals
         for a in case.analyses:
@@ -733,7 +797,9 @@ class CaseService:
             enforce_approval_gate(
                 case_id=case.case_id,
                 active_analysis_version=(
-                    analysis.analysis_version if (analysis is not None and not analysis.stale) else None
+                    analysis.analysis_version
+                    if (analysis is not None and not analysis.stale)
+                    else None
                 ),
                 requested_finding_ids=finding_ids,
                 approval=approval,
@@ -750,10 +816,22 @@ class CaseService:
             )
             raise HTTPException(
                 status_code=403,
-                detail={"code": exc.code, "message": exc.message, "details": exc.details},
+                detail={
+                    "code": exc.code,
+                    "message": exc.message,
+                    "details": exc.details,
+                },
             ) from exc
 
-        assert analysis is not None and extraction is not None and approval is not None
+        if analysis is None or extraction is None or approval is None:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "DRAFT_PREREQUISITES_MISSING",
+                    "message": "Extraction, analysis, and approval are required before drafting.",
+                    "details": {},
+                },
+            )
         eligibility = evaluate_eligibility(extraction.grievance_context)
 
         try:
@@ -779,7 +857,11 @@ class CaseService:
             )
             raise HTTPException(
                 status_code=403,
-                detail={"code": "APPROVAL_REQUIRED", "message": str(exc), "details": {}},
+                detail={
+                    "code": "APPROVAL_REQUIRED",
+                    "message": str(exc),
+                    "details": {},
+                },
             ) from exc
         except DraftTraceabilityError as exc:
             raise HTTPException(
@@ -812,7 +894,9 @@ class CaseService:
         )
         return case, draft
 
-    def load_sample_case(self, *, case_key: str = "case_a") -> tuple[CaseRecord, str, str]:
+    def load_sample_case(
+        self, *, case_key: str = "case_a"
+    ) -> tuple[CaseRecord, str, str]:
         if not self._config.demo_fallback_enabled:
             raise HTTPException(
                 status_code=403,
@@ -845,7 +929,9 @@ class CaseService:
         )
 
         # Load synthetic Case A extraction (visibly badged demo_fallback)
-        fb = load_demo_fallback_extraction(config=self._config, fallback_reason="sample_case_a")
+        fb = load_demo_fallback_extraction(
+            config=self._config, fallback_reason="sample_case_a"
+        )
         extraction = fb.extraction.model_copy(update={"extraction_version": 1})
 
         # Seed real synthetic document metadata from data/synthetic if present
@@ -863,7 +949,9 @@ class CaseService:
                 doc_id = f"doc_{uuid.uuid4().hex[:12]}"
                 import hashlib
 
-                storage_key = self._store.put_document_bytes(case_id, doc_id, fname, raw, mime)
+                storage_key = self._store.put_document_bytes(
+                    case_id, doc_id, fname, raw, mime
+                )
                 documents.append(
                     DocumentRecord(
                         document_id=doc_id,
@@ -909,7 +997,11 @@ class CaseService:
             actor_id="demo_fallback",
             actor_type="system",
             summary="Loaded synthetic Case A with deterministic Python APR & R1–R7 analysis.",
-            metadata={"case_key": case_key, "mode": "demo_fallback", "findings_count": len(findings)},
+            metadata={
+                "case_key": case_key,
+                "mode": "demo_fallback",
+                "findings_count": len(findings),
+            },
         )
         return case, raw_token, expires_at
 
@@ -920,7 +1012,9 @@ class CaseService:
         draft_id: str,
         fmt: str,
     ) -> tuple[bytes, str, str]:
-        target: Draft | None = next((d for d in case.drafts if d.draft_id == draft_id), None)
+        target: Draft | None = next(
+            (d for d in case.drafts if d.draft_id == draft_id), None
+        )
         if target is None:
             raise HTTPException(
                 status_code=404,
@@ -934,7 +1028,9 @@ class CaseService:
         analysis = case.latest_analysis
         lender = ext.kfs.lender_name if ext else None
         acct = ext.kfs.loan_account_masked if ext else None
-        approved_findings = [f for f in case.findings if f.finding_id in set(target.approved_finding_ids)]
+        approved_findings = [
+            f for f in case.findings if f.finding_id in set(target.approved_finding_ids)
+        ]
         elig = analysis.eligibility if analysis else None
 
         fmt_lower = fmt.strip().lower()
@@ -947,7 +1043,11 @@ class CaseService:
                 findings=approved_findings,
                 eligibility=elig,
             )
-            return data, "application/pdf", f"true-to-cost-{target.draft_type.value}.pdf"
+            return (
+                data,
+                "application/pdf",
+                f"true-to-cost-{target.draft_type.value}.pdf",
+            )
         if fmt_lower == "docx":
             data = export_draft_docx(
                 target,

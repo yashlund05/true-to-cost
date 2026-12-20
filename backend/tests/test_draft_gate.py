@@ -9,7 +9,6 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-
 from app.approvals import ApprovalGateException, record_approval
 from app.audit import AuditLogger
 from app.config import AppConfig

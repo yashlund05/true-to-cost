@@ -14,7 +14,7 @@ As verified during Phase 9 on branch `verify/phase-09-release-readiness` (HEAD `
 - **`gcloud` CLI is NOT installed** on the local Windows host.
 - **No `GEMINI_API_KEY` or GCP project/billing environment variables are configured.**
 
-> **GCP Dependencies Note:** `google-cloud-firestore` and `google-cloud-storage` are declared in [`backend/pyproject.toml`](../backend/pyproject.toml) under `[project.optional-dependencies] gcp` — they are **not** installed by base [`backend/requirements.txt`](../backend/requirements.txt) (which is what [`Dockerfile`](../Dockerfile) currently installs). Additionally, `backend/app/store.py` (`get_store()`) raises `NotImplementedError("Phase 8")` when `STORAGE_MODE` / `STORE` is set to `firestore`, `gcp`, or `firestore_gcs`. Before deploying Cloud Run with `STORAGE_MODE=gcp`, install the `[gcp]` extra and complete Phase 8 Firestore/GCS adapter wiring.
+> **GCP Dependencies Note:** `google-cloud-firestore` and `google-cloud-storage` are declared in [`backend/pyproject.toml`](../backend/pyproject.toml) under `[project.optional-dependencies] gcp` and in [`backend/requirements-gcp.txt`](../backend/requirements-gcp.txt). The Firestore/GCS adapter wiring in `backend/app/store.py` is implemented and mock-tested; install the GCP requirements before a live Cloud Run deployment. Live cloud behavior remains unverified on this host.
 
 Because `gcloud`, a GCP project, and `GEMINI_API_KEY` are absent, **Gate C (Live Cloud & Live Gemini)** cannot be executed from this host until:
 1. The Google Cloud SDK (`gcloud`) is installed and authenticated (`gcloud auth login`), or deployment is triggered from CI/CD (e.g., Cloud Build / GitHub Actions),
@@ -32,6 +32,7 @@ See [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md) for the complete enviro
 | **Service name** | `true-to-cost` | Single deployable (FastAPI + `frontend/dist`) |
 | **Container port** | `8080` (`$PORT`) | Standard Cloud Run port |
 | **Min instances** | `1` | Eliminates cold-start latency during demos & extraction |
+| **Max instances (memory mode)** | `1` | Required because memory-backed case/session state is process-local |
 | **CPU** | `2` | Fast startup, concurrent upload parsing, and static serving |
 | **Memory** | `1Gi` | Headroom for PDF/image processing and FastAPI workers |
 | **Timeout** | `120s` | Accommodates multimodal Gemini extraction & drafting |
@@ -179,6 +180,47 @@ gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
 
 ## 5. Build & Deploy
 
+### 5.1 Cloud Run demo profile — `STORAGE_MODE=memory`
+
+Use this profile only for an ephemeral demo or development deployment when
+Firestore/GCS is not available. In-memory state is local to one container
+process: it is lost when the instance is restarted and is not shared between
+instances. Therefore `--max-instances=1` is mandatory for this profile so a
+case and its session do not move between containers with different state.
+
+This single-instance limit is a demo/development constraint, not a substitute
+for durable shared storage and not an appropriate production multi-instance
+configuration. Do not use this profile for real borrower documents or for
+traffic that requires persistence across revisions/restarts.
+
+```bash
+export IMAGE_TAG="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/${SERVICE_NAME}:memory-$(git rev-parse --short HEAD)"
+
+# The default image build omits optional GCP SDKs; that is sufficient for memory mode.
+gcloud builds submit \
+  --tag "${IMAGE_TAG}" \
+  .
+
+gcloud run deploy "${SERVICE_NAME}" \
+  --image="${IMAGE_TAG}" \
+  --region="${REGION}" \
+  --service-account="${RUNTIME_SA}" \
+  --min-instances=1 \
+  --max-instances=1 \
+  --cpu=2 \
+  --memory=1Gi \
+  --timeout=120s \
+  --port=8080 \
+  --concurrency=40 \
+  --set-env-vars="APP_ENV=production,STORAGE_MODE=memory,GEMINI_MODEL_EXTRACTION=gemini-3.5-flash-lite,GEMINI_MODEL_DRAFTING=gemini-3.5-flash-lite,MAX_UPLOAD_MB=10,DEMO_FALLBACK_ENABLED=true,CORS_ORIGINS=https://REPLACE_AFTER_FIRST_DEPLOY" \
+  --set-secrets="GEMINI_API_KEY=gemini-api-key:latest,SESSION_SECRET=session-secret:latest" \
+  --allow-unauthenticated
+```
+
+The memory-mode health response must visibly report `storage_mode: "memory"`
+and `durable: false`. Treat that response and any demo/synthetic badge as part
+of deployment verification; neither indicates persistent storage.
+
 ### Option A: Cloud Build (No local Docker required)
 
 ```bash
@@ -210,7 +252,7 @@ gcloud run deploy "${SERVICE_NAME}" \
   --timeout=120s \
   --port=8080 \
   --concurrency=40 \
-  --set-env-vars="APP_ENV=production,STORAGE_MODE=gcp,GCS_BUCKET=${BUCKET_NAME},FIRESTORE_DATABASE=${FIRESTORE_DB},GEMINI_MODEL_EXTRACTION=gemini-2.5-flash,GEMINI_MODEL_DRAFTING=gemini-2.5-flash,MAX_UPLOAD_MB=10,DEMO_FALLBACK_ENABLED=true,CORS_ORIGINS=https://REPLACE_AFTER_FIRST_DEPLOY" \
+  --set-env-vars="APP_ENV=production,STORAGE_MODE=gcp,GCS_BUCKET=${BUCKET_NAME},FIRESTORE_DATABASE=${FIRESTORE_DB},GEMINI_MODEL_EXTRACTION=gemini-3.5-flash-lite,GEMINI_MODEL_DRAFTING=gemini-3.5-flash-lite,MAX_UPLOAD_MB=10,DEMO_FALLBACK_ENABLED=true,CORS_ORIGINS=https://REPLACE_AFTER_FIRST_DEPLOY" \
   --set-secrets="GEMINI_API_KEY=gemini-api-key:latest,SESSION_SECRET=session-secret:latest" \
   --allow-unauthenticated
 ```

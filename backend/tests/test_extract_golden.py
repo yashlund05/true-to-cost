@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 from typing import Any
 
 import pytest
-
 from app.config import get_config
 from app.extract import extract_case
 from app.store import MemoryStore
@@ -16,31 +16,61 @@ from app.store import MemoryStore
 _SYNTHETIC_DIR = Path(__file__).resolve().parents[2] / "data" / "synthetic"
 
 
-def _financial_diffs(extraction: Any, exp_kfs: dict[str, Any], exp_stmt: dict[str, Any]) -> list[str]:
+def _financial_diffs(
+    extraction: Any, exp_kfs: dict[str, Any], exp_stmt: dict[str, Any]
+) -> list[str]:
     """Return field-by-field diff strings for numeric/date financial fields only (no PII/text)."""
     diffs: list[str] = []
 
     rel_checks = (
-        ("kfs.principal_amount_inr", extraction.kfs.principal_amount_inr, exp_kfs["principal_inr"]),
+        (
+            "kfs.principal_amount_inr",
+            extraction.kfs.principal_amount_inr,
+            exp_kfs["principal_inr"],
+        ),
         ("kfs.emi_amount_inr", extraction.kfs.emi_amount_inr, exp_kfs["emi_inr"]),
-        ("statement.disbursal_amount_inr", extraction.statement.disbursal_amount_inr, exp_stmt["disbursal_amount_inr"]),
+        (
+            "statement.disbursal_amount_inr",
+            extraction.statement.disbursal_amount_inr,
+            exp_stmt["disbursal_amount_inr"],
+        ),
     )
     for name, actual, expected in rel_checks:
-        if actual is None or not math.isclose(float(actual), float(expected), rel_tol=1e-3):
+        if actual is None or not math.isclose(
+            float(actual), float(expected), rel_tol=1e-3
+        ):
             diffs.append(f"{name}: expected={expected} actual={actual}")
 
     abs_checks = (
-        ("kfs.interest_rate_pct", extraction.kfs.interest_rate_pct, exp_kfs["interest_rate_annual_pct"]),
-        ("kfs.disclosed_apr_pct", extraction.kfs.disclosed_apr_pct, exp_kfs["disclosed_apr_pct"]),
+        (
+            "kfs.interest_rate_pct",
+            extraction.kfs.interest_rate_pct,
+            exp_kfs["interest_rate_annual_pct"],
+        ),
+        (
+            "kfs.disclosed_apr_pct",
+            extraction.kfs.disclosed_apr_pct,
+            exp_kfs["disclosed_apr_pct"],
+        ),
     )
     for name, actual, expected in abs_checks:
-        if actual is None or not math.isclose(float(actual), float(expected), abs_tol=0.05):
+        if actual is None or not math.isclose(
+            float(actual), float(expected), abs_tol=0.05
+        ):
             diffs.append(f"{name}: expected={expected} actual={actual}")
 
     exact_checks = (
         ("kfs.tenure_months", extraction.kfs.tenure_months, exp_kfs["tenure_months"]),
-        ("kfs.first_emi_date", extraction.kfs.first_emi_date, exp_kfs["first_emi_date"]),
-        ("statement.disbursal_date", extraction.statement.disbursal_date, exp_stmt["disbursal_date"]),
+        (
+            "kfs.first_emi_date",
+            extraction.kfs.first_emi_date,
+            exp_kfs["first_emi_date"],
+        ),
+        (
+            "statement.disbursal_date",
+            extraction.statement.disbursal_date,
+            exp_stmt["disbursal_date"],
+        ),
     )
     for name, actual, expected in exact_checks:
         if actual != expected:
@@ -51,11 +81,19 @@ def _financial_diffs(extraction: Any, exp_kfs: dict[str, Any], exp_stmt: dict[st
 
 @pytest.mark.asyncio
 async def test_live_extract_matches_golden_financial_fields() -> None:
+    if os.getenv("RUN_LIVE_GEMINI_TESTS", "").strip().lower() not in {
+        "1",
+        "true",
+        "yes",
+    }:
+        pytest.skip("RUN_LIVE_GEMINI_TESTS is not enabled")
     cfg = get_config()
     if not cfg.gemini_configured:
         pytest.skip("GEMINI_API_KEY not set; skipping live golden extraction test")
     if not (cfg.gemini_model_extraction or "").strip():
-        pytest.skip("GEMINI_MODEL_EXTRACTION not set; skipping live golden extraction test")
+        pytest.skip(
+            "GEMINI_MODEL_EXTRACTION not set; skipping live golden extraction test"
+        )
 
     golden = json.loads((_SYNTHETIC_DIR / "golden.json").read_text(encoding="utf-8"))
 
@@ -100,5 +138,8 @@ async def test_live_extract_matches_golden_financial_fields() -> None:
     assert not diffs, "Golden financial field mismatches:\n" + "\n".join(diffs)
 
     assert len(extraction.screenshot.claims) >= 1
-    assert any("zero hidden charges" in c.claim_text.lower() for c in extraction.screenshot.claims)
+    assert any(
+        "zero hidden charges" in c.claim_text.lower()
+        for c in extraction.screenshot.claims
+    )
     assert exp_shot["marketing_claims"]

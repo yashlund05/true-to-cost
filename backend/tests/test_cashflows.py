@@ -6,7 +6,6 @@ import math
 from datetime import date
 
 import pytest
-
 from app.engine.cashflows import (
     build_amortization_schedule,
     build_cash_flows,
@@ -27,7 +26,10 @@ class TestDates:
         assert parse_iso_date("2026-11-05") == date(2026, 11, 5)
         assert parse_iso_date(date(2026, 11, 5)) == date(2026, 11, 5)
 
-    @pytest.mark.parametrize("bad_value", ["2026/11/05", "05-11-2026", "2026-13-01", "", "2026-11-05T00:00:00Z", 12345])
+    @pytest.mark.parametrize(
+        "bad_value",
+        ["2026/11/05", "05-11-2026", "2026-13-01", "", "2026-11-05T00:00:00Z", 12345],
+    )
     def test_parse_iso_date_invalid(self, bad_value: object) -> None:
         with pytest.raises(ValueError):
             parse_iso_date(bad_value)  # type: ignore[arg-type]
@@ -95,7 +97,9 @@ class TestNetDisbursedAmount:
         )
         assert actual_net == 467280.0
 
-    def test_rejects_non_positive_principal_or_negative_fees_or_exhausted_net(self) -> None:
+    def test_rejects_non_positive_principal_or_negative_fees_or_exhausted_net(
+        self,
+    ) -> None:
         with pytest.raises(ValueError):
             calculate_net_disbursed_amount(0, [100])
         with pytest.raises(ValueError):
@@ -149,7 +153,9 @@ class TestReducingBalanceEmiAndCashFlows:
             build_cash_flows(100000, 10000, 3, recurring_fees_per_period=-10)
 
     def test_amortization_schedule_closes_to_zero(self) -> None:
-        schedule = build_amortization_schedule(20000, 15.0, 24, first_due_date="2026-12-05")
+        schedule = build_amortization_schedule(
+            20000, 15.0, 24, first_due_date="2026-12-05"
+        )
         assert len(schedule) == 24
         assert schedule[0]["due_date"] == "2026-12-05"
         assert schedule[-1]["closing_balance"] == 0.0
